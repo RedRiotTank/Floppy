@@ -2,12 +2,14 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from app import helpers
 from app.models import Item, Manga, MangaVolume, MediaTypes, Sources, Status
+from app.ownership_fragments import normalized_ownership_counts, render_ownership_oob
 
 MAX_IMAGE_URL_LENGTH = 500
 
@@ -69,7 +71,7 @@ def toggle_manga_volume(request):
         "on",
         "yes",
     }
-    MangaVolume.objects.update_or_create(
+    volume, _created = MangaVolume.objects.update_or_create(
         manga=manga,
         edition=edition,
         number=int(number_raw),
@@ -82,7 +84,71 @@ def toggle_manga_volume(request):
             "physical_owned": physical_owned,
         },
     )
-    return helpers.redirect_back(request)
+    if request.headers.get("HX-Request") != "true":
+        return helpers.redirect_back(request)
+
+    owned_count = MangaVolume.objects.filter(
+        manga=manga,
+        edition=edition,
+        physical_owned=True,
+    ).count()
+    total_raw = request.POST.get("edition_total", "").strip()
+    total_count = (
+        int(total_raw)
+        if total_raw.isdigit()
+        else int(getattr(manga, "physical_total_count", 0) or 0)
+    )
+    owned_count, total_count, missing_count, _state = normalized_ownership_counts(
+        owned_count,
+        total_count or owned_count,
+    )
+    base_image = volume.image or settings.IMG_NONE
+    volume_data = {
+        "number": volume.number,
+        "title": volume.title,
+        "publisher": volume.publisher,
+        "isbn": volume.isbn,
+        "base_image": base_image,
+        "custom_image": volume.image_override,
+        "image": volume.image_override or base_image,
+        "owned": volume.physical_owned,
+    }
+    edition_data = {
+        "id": edition,
+        "label": volume.edition_label or request.POST.get("edition_label", ""),
+        "volume_count": total_count,
+        "owned_count": owned_count,
+        "missing_count": missing_count,
+    }
+    media = {
+        "media_id": request.POST.get("media_id", ""),
+        "source": request.POST.get("source", Sources.MAL.value),
+        "title": request.POST.get("media_title", ""),
+        "image": request.POST.get("media_image", ""),
+    }
+    card_html = render_to_string(
+        "app/components/volume_card.html",
+        {
+            "volume_kind": "manga",
+            "volume": volume_data,
+            "media": media,
+            "manga_selected_edition": edition_data,
+            "user": request.user,
+            "request": request,
+            "IMG_NONE": settings.IMG_NONE,
+        },
+        request=request,
+    )
+    return HttpResponse(
+        card_html
+        + render_ownership_oob(
+            request,
+            MediaTypes.MANGA.value,
+            manga,
+            owned_count,
+            total_count,
+        ),
+    )
 
 
 @require_POST

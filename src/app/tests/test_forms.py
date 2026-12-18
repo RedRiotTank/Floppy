@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 from uuid import UUID
 
 from django.conf import settings
@@ -744,3 +745,125 @@ class ReadingTimeFormTest(TestCase):
         form = BookForm(instance=Book(item=item, user=self.user))
 
         self.assertNotIn("reading_time", form.fields)
+
+
+class ReadingProgressRulesTests(TestCase):
+    """Comic/manga progress respects known maxima and derives reading status."""
+
+    def setUp(self):
+        """Create a user and one comic/manga item."""
+        self.user = get_user_model().objects.create_user(
+            username="progress-reader",
+            password="12345",
+        )
+        self.comic_item = Item.objects.create(
+            media_id="comic-progress",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            title="Saga",
+        )
+        self.manga_item = Item.objects.create(
+            media_id="manga-progress",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Berserk",
+        )
+
+    def _data(self, item, media_type, **extra):
+        return {
+            "media_id": item.media_id,
+            "source": item.source,
+            "media_type": media_type,
+            "status": Status.PLANNING.value,
+            "progress": 1,
+            **extra,
+        }
+
+    def test_progress_above_known_max_is_rejected(self):
+        for item, media_type, model, form_class in (
+            (self.comic_item, MediaTypes.COMIC.value, Comic, ComicForm),
+            (self.manga_item, MediaTypes.MANGA.value, Manga, MangaForm),
+        ):
+            with self.subTest(media_type=media_type):
+                instance = model(item=item, user=self.user, status=Status.PLANNING.value)
+                form = form_class(
+                    self._data(item, media_type, progress=11),
+                    instance=instance,
+                    user=self.user,
+                    max_progress=10,
+                )
+                self.assertFalse(form.is_valid())
+                self.assertIn("progress", form.errors)
+                unbound = form_class(instance=instance, user=self.user, max_progress=10)
+                self.assertEqual(unbound.fields["progress"].widget.attrs["max"], 10)
+
+    def test_progress_above_zero_sets_reading_in_progress(self):
+        manga = Manga.objects.create(
+            item=self.manga_item,
+            user=self.user,
+            status=Status.PLANNING.value,
+            progress=0,
+        )
+        manga.max_progress = 10
+        form = MangaForm(
+            self._data(self.manga_item, MediaTypes.MANGA.value, progress=5),
+            instance=manga,
+            user=self.user,
+            max_progress=10,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["status"], Status.IN_PROGRESS.value)
+        saved = form.save()
+        self.assertEqual(saved.status, Status.IN_PROGRESS.value)
+
+    def test_final_progress_sets_completed_and_end_date(self):
+        comic = Comic.objects.create(
+            item=self.comic_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=5,
+        )
+        comic.max_progress = 10
+        form = ComicForm(
+            self._data(
+                self.comic_item,
+                MediaTypes.COMIC.value,
+                progress=10,
+                status=Status.IN_PROGRESS.value,
+            ),
+            instance=comic,
+            user=self.user,
+            max_progress=10,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["status"], Status.COMPLETED.value)
+        with patch(
+            "app.models.media.providers.services.get_media_metadata",
+            return_value={"max_progress": 10},
+        ):
+            saved = form.save()
+        self.assertEqual(saved.status, Status.COMPLETED.value)
+        self.assertIsNotNone(saved.end_date)
+
+    def test_explicit_status_choice_is_preserved(self):
+        manga = Manga.objects.create(
+            item=self.manga_item,
+            user=self.user,
+            status=Status.PLANNING.value,
+            progress=0,
+        )
+        manga.max_progress = 10
+        form = MangaForm(
+            self._data(
+                self.manga_item,
+                MediaTypes.MANGA.value,
+                progress=5,
+                status=Status.PAUSED.value,
+            ),
+            instance=manga,
+            user=self.user,
+            max_progress=10,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["status"], Status.PAUSED.value)
+        self.assertEqual(form.save().status, Status.PAUSED.value)

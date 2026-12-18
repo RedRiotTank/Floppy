@@ -375,3 +375,137 @@ class FloppyPortTests(TestCase):
         )
         self.assertIn("Physical complete", html)
         self.assertNotIn(">Completed<", html)
+
+
+    def test_manga_volume_toggle_htmx_returns_card_and_chart(self):
+        response = self.client.post(
+            reverse("toggle_manga_volume") + "?next=/",
+            {
+                "edition": "ed-a",
+                "edition_label": "Edition A",
+                "edition_total": "2",
+                "number": "1",
+                "title": "Berserk 1",
+                "image": "https://example.com/1.jpg",
+                "publisher": "Norma Editorial",
+                "media_id": "manga-htmx",
+                "source": Sources.MANUAL.value,
+                "media_title": "Berserk",
+                "media_image": "https://example.com/berserk.jpg",
+                "physical_owned": "1",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("data-volume-card", html)
+        self.assertIn("ownership-chart", html)
+        self.assertIn('hx-swap-oob="outerHTML"', html)
+        self.assertIn("On shelf", html)
+        self.assertIn("Physical in progress", html)
+        volume = MangaVolume.objects.get(
+            manga__user=self.user,
+            edition="ed-a",
+            number=1,
+        )
+        self.assertTrue(volume.physical_owned)
+        manga = volume.manga
+        self.assertEqual(manga.physical_owned_count, 1)
+        self.assertEqual(manga.physical_total_count, 2)
+
+    def test_comic_issue_toggle_htmx_returns_card_and_chart(self):
+        self.user.comic_physical_enabled = True
+        self.user.save(update_fields=["comic_physical_enabled"])
+        comic_item = Item.objects.create(
+            media_id="comic-htmx",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            library_media_type=MediaTypes.COMIC.value,
+            title="Daredevil Omnibus",
+            image="https://example.com/comic.jpg",
+        )
+        comic = Comic.objects.create(
+            item=comic_item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            physical_owned_count=0,
+            physical_total_count=2,
+        )
+        response = self.client.post(
+            reverse("toggle_comic_issue_ownership") + "?next=/",
+            {
+                "media_id": "comic-htmx",
+                "source": Sources.COMICVINE.value,
+                "media_title": "Daredevil Omnibus",
+                "media_image": "https://example.com/comic.jpg",
+                "issue_media_id": "190635",
+                "issue_number": "1",
+                "title": "Volume One",
+                "image": "https://example.com/issue1.jpg",
+                "cover_date": "2024-01-01",
+                "total_count": "2",
+                "physical_owned": "1",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("data-volume-card", html)
+        self.assertIn("ownership-chart", html)
+        self.assertIn('hx-swap-oob="outerHTML"', html)
+        self.assertIn("On shelf", html)
+        self.assertIn("Physical in progress", html)
+        comic.refresh_from_db()
+        self.assertEqual(comic.physical_owned_count, 1)
+        self.assertFalse(comic.physical_owned)
+
+
+    def test_comic_save_enforces_max_and_derives_reading_status(self):
+        item = Item.objects.create(
+            media_id="comic-save-progress",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            title="Daredevil",
+            image="https://example.com/comic.jpg",
+        )
+        comic = Comic.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.PLANNING.value,
+            progress=0,
+            physical_total_count=2,
+        )
+        base = {
+            "instance_id": str(comic.id),
+            "media_id": item.media_id,
+            "source": item.source,
+            "media_type": MediaTypes.COMIC.value,
+        }
+        self.client.post(
+            reverse("media_save") + "?next=/",
+            {**base, "progress": "3", "status": Status.PLANNING.value},
+        )
+        comic.refresh_from_db()
+        self.assertEqual(comic.progress, 0)
+        self.assertEqual(comic.status, Status.PLANNING.value)
+
+        self.client.post(
+            reverse("media_save") + "?next=/",
+            {**base, "progress": "1", "status": Status.PLANNING.value},
+        )
+        comic.refresh_from_db()
+        self.assertEqual(comic.progress, 1)
+        self.assertEqual(comic.status, Status.IN_PROGRESS.value)
+
+        with patch(
+            "app.models.media.providers.services.get_media_metadata",
+            return_value={"max_progress": 2},
+        ):
+            self.client.post(
+                reverse("media_save") + "?next=/",
+                {**base, "progress": "2", "status": Status.IN_PROGRESS.value},
+            )
+        comic.refresh_from_db()
+        self.assertEqual(comic.progress, 2)
+        self.assertEqual(comic.status, Status.COMPLETED.value)
+        self.assertIsNotNone(comic.end_date)

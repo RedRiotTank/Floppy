@@ -349,8 +349,28 @@ def media_save(request):
             instance.show = hydrated.podcast_show
 
     # Validate the form and save the instance if it's valid
+    max_progress = None
+    if tracking_media_type in (
+        MediaTypes.BOOK.value,
+        MediaTypes.COMIC.value,
+        MediaTypes.MANGA.value,
+    ):
+        try:
+            BasicMedia.objects.annotate_max_progress([instance], tracking_media_type)
+            max_progress = getattr(instance, "max_progress", None)
+        except Exception:  # noqa: BLE001 - progress validation is best effort here
+            max_progress = None
+        if tracking_media_type == MediaTypes.COMIC.value and not max_progress:
+            max_progress = getattr(instance, "physical_total_count", None) or None
+        if max_progress is not None:
+            instance.max_progress = max_progress
     form_class = get_form_class(tracking_media_type)
-    form = form_class(request.POST, instance=instance, user=request.user)
+    form = form_class(
+        request.POST,
+        instance=instance,
+        user=request.user,
+        max_progress=max_progress,
+    )
     media = instance
     is_htmx = bool(request.headers.get("HX-Request"))
     track_form_id = request.POST.get("track_form_id") or (f"track-form-{uuid4().hex}")

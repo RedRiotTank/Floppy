@@ -885,6 +885,11 @@ def progress_edit(request, media_type, instance_id):
         media_type,
         instance_id,
     )
+    if (
+        media_type == MediaTypes.COMIC.value
+        and not getattr(media, "max_progress", None)
+    ):
+        media.max_progress = getattr(media, "physical_total_count", None) or None
 
     if operation == "increase":
         try:

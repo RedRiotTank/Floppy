@@ -1112,6 +1112,8 @@ def _render_standard_track_modal(
                 BasicMedia.objects.annotate_max_progress(media_list, media_type)
                 if hasattr(media, "max_progress"):
                     max_progress = media.max_progress
+                if media_type == MediaTypes.COMIC.value and not max_progress:
+                    max_progress = getattr(media, "physical_total_count", None) or None
 
             if (
                 request.user.book_comic_manga_progress_percentage

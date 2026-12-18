@@ -367,23 +367,48 @@ class Media(models.Model):
         """Update fields depending on the progress of the media."""
         if self.progress < 0:
             self.progress = 0
-        elif self.status == Status.IN_PROGRESS.value:
+        media_type = self.item.media_type
+        is_comic_or_manga = media_type in (
+            MediaTypes.COMIC.value,
+            MediaTypes.MANGA.value,
+        )
+        known_max = getattr(self, "max_progress", None) if is_comic_or_manga else None
+        if known_max:
+            try:
+                known_max = int(known_max)
+            except (TypeError, ValueError):
+                known_max = None
+            if known_max is not None and known_max <= 0:
+                known_max = None
+        if is_comic_or_manga and self.tracker.has_changed("progress"):
+            if known_max:
+                self.progress = min(self.progress, known_max)
+            if self.progress > 0 and not self.tracker.has_changed("status"):
+                if known_max and self.progress >= known_max:
+                    self.status = Status.COMPLETED.value
+                    if not self.end_date:
+                        self.end_date = timezone.now()
+                else:
+                    self.status = Status.IN_PROGRESS.value
+        if self.status == Status.IN_PROGRESS.value:
             # Music and board games are play-count based; podcasts and
             # audiobooks use local runtime data.
-            if self.item.media_type in (
+            if media_type in (
                 MediaTypes.PODCAST.value,
                 MediaTypes.MUSIC.value,
                 MediaTypes.BOARDGAME.value,
                 MediaTypes.VIDEO.value,
             ) or (
-                self.item.media_type == MediaTypes.BOOK.value
+                media_type == MediaTypes.BOOK.value
                 and self.item.format == "audiobook"
             ):
                 max_progress = self._get_local_max_progress()
+            elif known_max:
+                max_progress = known_max
             else:
                 try:
                     max_progress = providers.services.get_media_metadata(
-                        self.item.media_type,
+                        media_type,
                         self.item.media_id,
                         self.item.source,
                     )["max_progress"]
@@ -394,7 +419,7 @@ class Media(models.Model):
                 ):
                     logger.warning(
                         "Unable to fetch max progress for %s (%s/%s)",
-                        self.item.media_type,
+                        media_type,
                         self.item.source,
                         self.item.media_id,
                     )
@@ -409,7 +434,7 @@ class Media(models.Model):
                     # For podcasts, don't set end_date here - it's calculated from published date + duration in import
                     # For other media types, set end_date if not already set
                     if (
-                        self.item.media_type != MediaTypes.PODCAST.value
+                        media_type != MediaTypes.PODCAST.value
                         and not self.end_date
                     ):
                         self.end_date = timezone.now()

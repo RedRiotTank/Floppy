@@ -1,6 +1,7 @@
 {% load i18n %}
 {% load app_tags %}
 <div class="flex flex-col overflow-hidden rounded-lg bg-[var(--color-surface)] shadow-lg"
+     data-volume-card
      {% if volume_kind == "manga" %}x-data="{ editingCover: false }"{% endif %}
      {% if volume_kind == "manga" %}{% if volume.owned %}x-show="ownershipFilter === 'all' || ownershipFilter === 'owned'"{% else %}x-show="ownershipFilter === 'all' || ownershipFilter === 'missing'"{% endif %}{% else %}{% if episode.physical_owned %}x-show="ownershipFilter === 'all' || ownershipFilter === 'owned'"{% else %}x-show="ownershipFilter === 'all' || ownershipFilter === 'missing'"{% endif %}{% endif %}>
   <div class="relative">
@@ -60,8 +61,12 @@
       {% if volume_kind == "manga" %}
         <form method="post"
               action="{% url 'toggle_manga_volume' %}?next={{ request.get_full_path|urlencode }}"
+              hx-post="{% url 'toggle_manga_volume' %}?next={{ request.get_full_path|urlencode }}"
+              hx-target="closest [data-volume-card]"
+              hx-swap="outerHTML"
               class="m-0">
           {% csrf_token %}
+          <input type="hidden" name="edition_total" value="{{ manga_selected_edition.volume_count }}">
           <input type="hidden" name="edition" value="{{ manga_selected_edition.id }}">
           <input type="hidden" name="edition_label" value="{{ manga_selected_edition.label }}">
           <input type="hidden" name="number" value="{{ volume.number }}">
@@ -82,7 +87,7 @@
                      name="physical_owned"
                      value="1"
                      {% if volume.owned %}checked{% endif %}
-                     onchange="this.form.submit()">
+                     onchange="this.form.requestSubmit()">
               <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
             </span>
           </label>

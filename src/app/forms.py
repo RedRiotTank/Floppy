@@ -579,8 +579,8 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         """Initialize the form."""
-        # Safely pop max_progress and user if they're passed (some form subclasses use them, others don't)
-        kwargs.pop("max_progress", None)
+        # Some tracker forms receive the known provider maximum for validation.
+        self.max_progress = kwargs.pop("max_progress", None)
         super().__init__(*args, **kwargs)
         media_type = self.data.get("media_type") if self.is_bound else None
         if not media_type and self.initial:
@@ -612,6 +612,11 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
             self.fields["end_date"].required = False
             # Explicitly remove required attribute from widget to prevent HTML5 validation
             self.fields["end_date"].widget.attrs.pop("required", None)
+        if self.max_progress and "progress" in self.fields:
+            try:
+                self.fields["progress"].widget.attrs["max"] = int(self.max_progress)
+            except (TypeError, ValueError):
+                pass
 
         # status is nullable: blank means the user holds the media (usually an
         # imported rating) without tracking it. Label it like the list filter
@@ -642,6 +647,48 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
     def clean_image_url(self):
         """Normalize optional image URL input."""
         return (self.cleaned_data.get("image_url") or "").strip()
+
+    def clean(self):
+        """Validate reading progress and derive comic/manga reading status."""
+        cleaned = super().clean()
+        media_type = self.data.get("media_type") if self.is_bound else None
+        if not media_type and getattr(self.instance, "item_id", None):
+            item = getattr(self.instance, "item", None)
+            media_type = getattr(item, "media_type", None)
+        progress = cleaned.get("progress")
+        max_progress = self.max_progress
+        if max_progress is not None:
+            try:
+                max_progress = int(max_progress)
+            except (TypeError, ValueError):
+                max_progress = None
+            if max_progress is not None and max_progress <= 0:
+                max_progress = None
+        if max_progress and progress is not None and progress > max_progress:
+            self.add_error(
+                "progress",
+                _("Progress cannot exceed %(max)s.") % {"max": max_progress},
+            )
+            return cleaned
+        if (
+            media_type in {MediaTypes.COMIC.value, MediaTypes.MANGA.value}
+            and progress is not None
+            and progress > 0
+        ):
+            progress_changed = "progress" in self.changed_data
+            status_changed = "status" in self.changed_data
+            if progress_changed and not status_changed:
+                if max_progress and progress >= max_progress:
+                    cleaned["status"] = Status.COMPLETED.value
+                    if not cleaned.get("end_date") and not getattr(
+                        self.instance,
+                        "end_date",
+                        None,
+                    ):
+                        cleaned["end_date"] = timezone.now()
+                else:
+                    cleaned["status"] = Status.IN_PROGRESS.value
+        return cleaned
 
 
 class ReadingForm(MediaForm):
@@ -692,7 +739,6 @@ class MangaForm(ReadingForm):
 
     def __init__(self, *args, **kwargs):
         """Initialize the form."""
-        kwargs.pop("max_progress", None)
         super().__init__(*args, **kwargs)
 
         # Adjust progress field for percentage mode
@@ -800,7 +846,6 @@ class BookForm(ReadingForm):
 
     def __init__(self, *args, **kwargs):
         """Initialize the form."""
-        kwargs.pop("max_progress", None)
         super().__init__(*args, **kwargs)
 
         # Adjust progress field for percentage mode
@@ -824,7 +869,6 @@ class ComicForm(ReadingForm):
 
     def __init__(self, *args, **kwargs):
         """Initialize the form."""
-        kwargs.pop("max_progress", None)
         super().__init__(*args, **kwargs)
 
         # Adjust progress field for percentage mode

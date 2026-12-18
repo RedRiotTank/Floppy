@@ -75,7 +75,7 @@
                   </div>
 
                   <div class="space-y-2">
-                    <div class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=user_media.status|reading_status_readable:media_type %}Status: {{ value_1 }}{% endblocktranslate %}</div>
+                    <div class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=user_media.status|reading_status_readable:user_media.item.media_type %}Status: {{ value_1 }}{% endblocktranslate %}</div>
 
                     {% if media.media_type != MediaTypes.MOVIE.value %}
                       <div class="text-xs text-[var(--color-text-muted)]">

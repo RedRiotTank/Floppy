@@ -30,7 +30,7 @@
             </button>
           {% endwith %}
           {% if rest|length == 1 %}
-            {% with status_label=current_instance.status|reading_status_readable:media_type %}
+            {% with status_label=current_instance.status|reading_status_readable:current_instance.item.media_type %}
               <button type="button"
                       class="inline-flex shrink-0 items-center bg-indigo-600 px-3 py-3 text-white transition duration-300 hover:bg-indigo-700 cursor-pointer"
                       title="{% blocktranslate %}Edit entry, {{ status_label }}{% endblocktranslate %}"
@@ -69,7 +69,7 @@
     {% include "app/icons/edit.svg" with classes="w-5 h-5 shrink-0" %}
     <span class="font-medium">
       {% if current_instance %}
-        {{ current_instance.status|reading_status_readable:media_type }}
+        {{ current_instance.status|reading_status_readable:current_instance.item.media_type }}
       {% else %}
         {% translate "Add to tracker" %}
       {% endif %}

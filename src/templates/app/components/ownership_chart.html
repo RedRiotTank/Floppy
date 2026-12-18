@@ -1,7 +1,9 @@
 {% load i18n %}
 {% if total_count %}
   {% widthratio owned_count total_count 100 as owned_percent %}
-  <div class="flex min-w-0 flex-1 items-center gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+  <div id="ownership-chart"
+       {% if oob %}hx-swap-oob="outerHTML"{% endif %}
+       class="flex min-w-0 flex-1 items-center gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
     <div class="relative h-20 w-20 shrink-0"
          role="img"
          aria-label="{% blocktranslate trimmed with owned=owned_count total=total_count %}Physical collection: {{ owned }} of {{ total }} owned{% endblocktranslate %}">
