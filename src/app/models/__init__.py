@@ -4,6 +4,7 @@ from app import providers  # noqa: F401
 from app.models.application_settings import ApplicationSettings
 from app.models.choices import (
     USER_HELD_STATUSES,
+    GameCategoryChoices,
     MediaTypes,
     ProviderMetadataStatus,
     ReviewVisibility,
@@ -59,6 +60,7 @@ from app.models.floppy_identity import (
 from app.models.game_artwork import GameArtwork
 from app.models.item import Item
 from app.models.manager import MediaManager
+from app.models.manga_volume import MangaVolume
 from app.models.media import (
     ActiveAnimeManager,
     ActiveAnimeQuerySet,
@@ -176,6 +178,7 @@ __all__ = [
     "FloppyIdentityMembership",
     "Game",
     "GameArtwork",
+    "GameCategoryChoices",
     "HardcoverEditionPreference",
     "InstanceProviderCredential",
     "Item",
@@ -184,6 +187,7 @@ __all__ = [
     "ItemStudioCredit",
     "ItemTag",
     "Manga",
+    "MangaVolume",
     "Media",
     "MediaManager",
     "MediaTypes",

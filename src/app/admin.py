@@ -10,6 +10,7 @@ from app.models import (
     Episode,
     Item,
     ItemProviderLink,
+    MangaVolume,
     MetadataProviderPreference,
     MoviePlay,
     PlaybackProgress,
@@ -75,6 +76,15 @@ class MediaAdmin(admin.ModelAdmin):
     list_filter = ["status"]
 
 
+@admin.register(MangaVolume)
+class MangaVolumeAdmin(admin.ModelAdmin):
+    """Admin for tracked manga volumes."""
+
+    search_fields = ["title", "publisher", "manga__item__title"]
+    list_display = ["__str__", "manga", "publisher", "physical_owned"]
+    list_filter = ["physical_owned", "publisher"]
+
+
 # Register models with custom admin classes
 
 
@@ -120,6 +130,7 @@ SpecialModels = [
     "BookListeningSession",
     "VideoGameTag",
     "BasicMedia",
+    "MangaVolume",
     "Artist",
     "Album",
     "AlbumArtist",

@@ -70,6 +70,13 @@ class ReviewVisibility(models.TextChoices):
     PUBLIC = "public", gettext_noop("Public")
 
 
+class GameCategoryChoices(models.TextChoices):
+    """Whether a game is finite or has no completion state."""
+
+    STANDARD = "standard", gettext_noop("Standard")
+    ENDLESS = "endless", gettext_noop("Endless")
+
+
 class Status(models.TextChoices):
     """Choices for item status."""
 

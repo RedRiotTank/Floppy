@@ -587,12 +587,12 @@ class User(AbstractUser):
     )
     tv_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     tv_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
 
@@ -610,12 +610,12 @@ class User(AbstractUser):
     )
     season_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     season_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
 
@@ -633,12 +633,12 @@ class User(AbstractUser):
     )
     movie_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     movie_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
     movie_show_each_play = models.BooleanField(
@@ -660,12 +660,12 @@ class User(AbstractUser):
     )
     anime_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     anime_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
     anime_show_each_play = models.BooleanField(
@@ -687,12 +687,12 @@ class User(AbstractUser):
     )
     manga_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     manga_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
     manga_show_each_play = models.BooleanField(
@@ -714,12 +714,12 @@ class User(AbstractUser):
     )
     game_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     game_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
     game_show_each_play = models.BooleanField(
@@ -741,12 +741,12 @@ class User(AbstractUser):
     )
     boardgame_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices.choices,
     )
     boardgame_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices.choices,
     )
 
@@ -764,12 +764,12 @@ class User(AbstractUser):
     )
     book_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     book_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
     book_show_each_play = models.BooleanField(
@@ -791,12 +791,12 @@ class User(AbstractUser):
     )
     comic_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     comic_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
 
@@ -814,12 +814,12 @@ class User(AbstractUser):
     )
     music_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices,
     )
     music_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices.choices,
     )
 
@@ -837,12 +837,12 @@ class User(AbstractUser):
     )
     podcast_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.TITLE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices.choices,
     )
     podcast_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
 
@@ -860,12 +860,12 @@ class User(AbstractUser):
     )
     video_sort = models.CharField(
         max_length=32,
-        default=MediaSortChoices.TITLE,
+        default=MediaSortChoices.END_DATE,
         choices=MediaSortChoices.choices,
     )
     video_status = models.CharField(
         max_length=128,
-        default=MediaStatusChoices.ALL,
+        default=MediaStatusChoices.COMPLETED,
         choices=MediaStatusChoices,
     )
 

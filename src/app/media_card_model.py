@@ -404,6 +404,14 @@ def _corner_chips(ctx, media_type):
     runtime = _safe(credit, "watched_person_runtime_display") if credit else None
     if runtime:
         chips.append({"kind": "runtime", "text": runtime})
+    if media_type == MediaTypes.GAME.value and media and _safe(media, "is_endless"):
+        chips.append({
+            "kind": "text",
+            "position": "bottom-left",
+            "text": _("Endless"),
+            "color": "#7dd3fc",
+            "title": _("Endless game"),
+        })
     if (
         media_type == MediaTypes.SEASON.value
         and _safe(item, "provider_metadata_status") == "local_only_missing_season"

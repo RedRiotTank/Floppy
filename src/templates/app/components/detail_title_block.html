@@ -213,6 +213,13 @@
   {% endwith %}
   {% endif %}
   {% include "app/components/detail_activity_subtitle_slot.html" with media=media media_type=media_type activity_subtitle=activity_subtitle podcast_show=podcast_show user=user only %}
+  {% if media_type == MediaTypes.GAME.value and current_instance.is_endless %}
+    <div class="mb-3 flex justify-center md:justify-start">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 text-sm font-medium text-sky-300">
+        {% translate "Endless" %}
+      </span>
+    </div>
+  {% endif %}
   {% if media.media_type == MediaTypes.BOOK.value and media.series_name %}
     <p class="text-[var(--color-link)] font-medium mb-4 text-center md:text-start">
       {{ media.series_name }}

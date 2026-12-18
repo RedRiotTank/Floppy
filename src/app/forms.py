@@ -24,6 +24,7 @@ from app.models import (
     ComicIssue,
     Episode,
     Game,
+    GameCategoryChoices,
     Item,
     Manga,
     MediaTypes,
@@ -712,16 +713,25 @@ class GameForm(MediaForm):
         widget=forms.TextInput(attrs={"placeholder": _("hh:mm or 111 minutes")}),
         label=_("Progress (Time Played)"),
     )
+    category = forms.ChoiceField(
+        choices=GameCategoryChoices.choices,
+        required=False,
+        initial=GameCategoryChoices.STANDARD,
+        label=_("Category"),
+    )
     start_date_cleared = forms.CharField(required=False, widget=forms.HiddenInput())
 
     class Meta(MediaForm.Meta):
         """Bind form to model."""
 
         model = Game
+        fields = [*MediaForm.Meta.fields, "category"]
 
     def clean(self):
         """Backfill a missing start date from the saved end date and progress."""
         cleaned_data = super().clean()
+        if not cleaned_data.get("category"):
+            cleaned_data["category"] = GameCategoryChoices.STANDARD
         start_date = cleaned_data.get("start_date")
         end_date = cleaned_data.get("end_date")
         progress = cleaned_data.get("progress")

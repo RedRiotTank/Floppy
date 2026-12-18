@@ -416,7 +416,7 @@
 
     {# Related Media #}
     {% if media_type != MediaTypes.PODCAST.value %}
-      {% if show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes %}
+      {% if show_notes|default:False or media.related or media.cast or media.crew or media_type == MediaTypes.GAME.value or media.episodes or manga_selected_edition %}
         <div class="w-full md:w-3/4"
              style="display: flex; flex-direction: column;">
          {# Rendered even with no notes yet: the empty section is the anchor the #}
@@ -426,6 +426,12 @@
             {% include "app/components/detail_notes_section.html" %}
           </div>
         {% endif %}
+        {% if media_type == MediaTypes.MANGA.value and manga_selected_edition %}
+          <div class="mb-3" {% detail_section_attrs user detail_family "content" "volumes" %}>
+            {% include "app/components/manga_volumes.html" %}
+          </div>
+        {% endif %}
+
         {% if media.related or media.steam_dlcs %}
           <div {% detail_section_attrs user detail_family "content" "related" %}>
             {% detail_related %}

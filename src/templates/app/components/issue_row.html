@@ -14,6 +14,9 @@
            src="{{ episode.image|image_url }}"
            class="md:w-64 md:h-40 {% if ep_detail_url %}hover:opacity-90 transition-opacity{% endif %} shrink-0 {% if episode.image != IMG_NONE %}object-cover{% endif %}">
       {% if ep_detail_url %}</a>{% endif %}
+      {% if episode.issue_number %}
+        <span class="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-semibold text-white shadow-md">#{{ episode.issue_number }}</span>
+      {% endif %}
       {% if episode.history %}
         <div class="absolute top-2 left-2 z-10 bg-emerald-600/90 rounded-full p-1" title="{% translate "Read" %}">
           {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}

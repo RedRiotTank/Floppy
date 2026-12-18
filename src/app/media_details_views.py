@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import math
@@ -24,6 +25,7 @@ from app import (
     credits,  # noqa: A004  # app.credits module, not the site builtin
     custom_metadata,
     helpers,
+    manga_volumes,
     metadata_utils,
     podcast_views,
     statistics_cache,
@@ -72,6 +74,7 @@ from app.models import (
     CreditRoleType,
     HardcoverEditionPreference,
     Item,
+    MangaVolume,
     MediaTypes,
     Sources,
 )
@@ -384,6 +387,91 @@ def _detail_skeleton_heights(
     desktop = max(sidebar(False), main(False)) + promoted
     mobile = sidebar(True) + 24 + main(True) + (promoted if media_type in ("movie", "tv", "anime") else 0)
     return {"desktop": desktop, "mobile": mobile}
+
+
+def _get_manga_volume_context(request, current_instance, media_metadata):
+    """Return editions, owned editions and selected edition for a manga."""
+    if not isinstance(media_metadata, dict):
+        return {}
+    title = media_metadata.get("title") or ""
+    if not title:
+        return {}
+    try:
+        volume_editions = copy.deepcopy(
+            manga_volumes.get_manga_editions(title, user=request.user),
+        )
+    except Exception as exc:
+        logger.warning("Failed to fetch manga volumes for %s: %s", title, exc)
+        return {}
+    saved_ids = []
+    owned_numbers_by_edition = {}
+    saved_counts = {}
+    custom_images_by_edition = {}
+    if current_instance:
+        saved_rows = list(
+            MangaVolume.objects.filter(manga=current_instance).values_list(
+                "edition",
+                "number",
+                "physical_owned",
+                "image_override",
+            ),
+        )
+        saved_ids = list(dict.fromkeys(row[0] for row in saved_rows))
+        for edition_id, number, physical_owned, image_override in saved_rows:
+            saved_counts[edition_id] = saved_counts.get(edition_id, 0) + 1
+            if physical_owned:
+                owned_numbers_by_edition.setdefault(edition_id, set()).add(number)
+            if image_override:
+                custom_images_by_edition.setdefault(edition_id, {})[
+                    number
+                ] = image_override
+    for edition in volume_editions:
+        edition["owned_count"] = len(owned_numbers_by_edition.get(edition["id"], set()))
+        edition["saved_count"] = saved_counts.get(edition["id"], 0)
+    volume_editions.sort(
+        key=lambda edition: (-edition["owned_count"], -edition["saved_count"]),
+    )
+    owned_editions = [
+        edition for edition in volume_editions if edition["owned_count"]
+    ]
+    selected_edition = manga_volumes.select_edition(
+        volume_editions,
+        request.GET.get("edition"),
+        saved_ids,
+    )
+    if selected_edition:
+        try:
+            cover_images = manga_volumes.get_edition_cover_images(
+                selected_edition,
+                user=request.user,
+            )
+        except Exception as exc:
+            logger.warning("Failed to fetch manga covers: %s", exc)
+            cover_images = {}
+        owned_numbers = owned_numbers_by_edition.get(selected_edition["id"], set())
+        custom_images = custom_images_by_edition.get(selected_edition["id"], {})
+        default_image = (
+            media_metadata.get("image")
+            or (
+                current_instance.item.image
+                if current_instance is not None
+                else ""
+            )
+            or settings.IMG_NONE
+        )
+        for volume in selected_edition["volumes"]:
+            number = volume["number"]
+            base_image = cover_images.get(number) or default_image
+            custom_image = custom_images.get(number, "")
+            volume["base_image"] = base_image
+            volume["custom_image"] = custom_image
+            volume["image"] = custom_image or base_image
+            volume["owned"] = number in owned_numbers
+    return {
+        "manga_volume_editions": volume_editions,
+        "manga_owned_editions": owned_editions,
+        "manga_selected_edition": selected_edition,
+    }
 
 
 @login_not_required
@@ -2142,6 +2230,17 @@ def media_details(
         if media_type == MediaTypes.GAME.value and isinstance(media_metadata, dict)
         else {"franchise": [], "collection": []}
     )
+    manga_volume_context = {}
+    if (
+        media_type == MediaTypes.MANGA.value
+        and not public_view
+        and request.user.is_authenticated
+    ):
+        manga_volume_context = _get_manga_volume_context(
+            request,
+            current_instance,
+            media_metadata,
+        )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2284,6 +2383,7 @@ def media_details(
         **episode_sort_context,
         "detail_persistence_deferred": detail_persistence_deferred,
         "detail_return_url": detail_return_url,
+        **manga_volume_context,
         "detail_secondary_fragment_url": detail_secondary_fragment_url,
         "defer_detail_secondary": defer_detail_secondary,
         "detail_secondary_skeleton_desktop": detail_skeleton_heights["desktop"],

@@ -8,7 +8,7 @@ from django.apps import apps
 from django.utils import timezone
 
 import app
-from app.models import MediaTypes, Sources, Status
+from app.models import CollectionEntry, MediaTypes, Sources, Status
 from app.providers import services
 from integrations import import_progress
 from integrations.imports import helpers
@@ -173,6 +173,8 @@ class GoodReadsImporter:
 
         instance = self._create_media_instance(item, row)
         self.bulk_media[MediaTypes.BOOK.value].append(instance)
+        if self._is_physical_owned(row):
+            CollectionEntry.objects.get_or_create(user=self.user, item=item)
 
     def _search_book(self, row, source):
         """Search for book and return result if found."""
@@ -225,10 +227,32 @@ class GoodReadsImporter:
             "read": Status.COMPLETED,
             "currently-reading": Status.IN_PROGRESS,
             "to-read": Status.PLANNING,
+            "did-not-finish": Status.DROPPED,
+            "physical-read": Status.COMPLETED,
+            "physical-pending": Status.PLANNING,
+            "physical-to-read": Status.PLANNING,
         }
 
         shelf = (row.get("Exclusive Shelf") or "").strip().lower()
         return status_mapping.get(shelf, Status.PLANNING).value
+
+    def _is_physical_owned(self, row):
+        """Return whether a Goodreads row belongs on the owned Collection shelf."""
+        shelves = [
+            shelf.strip().lower()
+            for shelf in (row.get("Bookshelves") or "").split(",")
+            if shelf.strip()
+        ]
+        exclusive_shelf = (row.get("Exclusive Shelf") or "").strip().lower()
+        if exclusive_shelf:
+            shelves.append(exclusive_shelf)
+        if any(shelf.startswith("physical") for shelf in shelves):
+            return True
+        try:
+            owned_copies = int(float(row.get("Owned Copies") or 0))
+        except (TypeError, ValueError):
+            owned_copies = 0
+        return owned_copies > 0
 
     def _parse_goodreads_date(self, date_str):
         """Parse GoodReads date string (YYYY/MM/DD) into datetime object."""

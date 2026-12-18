@@ -1,0 +1,36 @@
+{% load i18n %}
+
+{% if match_item and not public_view and user.is_authenticated %}
+  <div x-show="posterEditOpen"
+       x-cloak
+       @keydown.escape.window="posterEditOpen = false"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div class="w-full max-w-md rounded-lg bg-[var(--color-surface)] p-5 shadow-lg"
+         @click.outside="posterEditOpen = false">
+      <h3 class="mb-2 text-lg font-semibold text-[var(--color-text)]">{% translate "Change cover" %}</h3>
+      <form method="post"
+            action="{% url 'update_item_image' match_item.id %}?next={{ request.get_full_path|urlencode }}"
+            class="space-y-3">
+        {% csrf_token %}
+        <input type="url"
+               name="image_url"
+               value="{{ match_item.image }}"
+               maxlength="500"
+               required
+               placeholder="https://..."
+               class="w-full rounded-md border border-gray-600 bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+        <div class="flex justify-end gap-2">
+          <button type="button"
+                  @click="posterEditOpen = false"
+                  class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+            {% translate "Cancel" %}
+          </button>
+          <button type="submit"
+                  class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer">
+            {% translate "Save" %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}

@@ -17,7 +17,13 @@ from simple_history.models import HistoricalRecords
 
 import app
 from app import providers
-from app.models.choices import MediaTypes, ReviewVisibility, Sources, Status
+from app.models.choices import (
+    GameCategoryChoices,
+    MediaTypes,
+    ReviewVisibility,
+    Sources,
+    Status,
+)
 from app.models.item import Item
 from app.models.manager import MediaManager
 from app.services.sync_lock import serialized_state_write
@@ -1229,6 +1235,17 @@ class Game(Media):
     """Model for games."""
 
     tracker = FieldTracker()
+    category = models.CharField(
+        max_length=20,
+        choices=GameCategoryChoices,
+        default=GameCategoryChoices.STANDARD,
+        help_text="Use Endless for games without a completion state",
+    )
+
+    @property
+    def is_endless(self):
+        """Return whether this game has no completion state."""
+        return self.category == GameCategoryChoices.ENDLESS
 
     @property
     def formatted_progress(self):
