@@ -112,6 +112,8 @@ CORE_METADATA_FIELDS = [
     "number_of_pages",
     "publishers",
     "isbn",
+    "series_name",
+    "series_position",
     "source_material",
     "creators",
     "runtime",
@@ -314,6 +316,8 @@ def extract_item_metadata_values(metadata: dict | None) -> dict[str, object]:
         "number_of_pages": number_of_pages,
         "publishers": publishers,
         "isbn": _coerce_truthy_list(details.get("isbn"), allow_scalar=False),
+        "series_name": payload.get("series_name"),
+        "series_position": payload.get("series_position"),
         "source_material": details.get("source") or "",
         "creators": _coerce_truthy_list(details.get("people"), allow_scalar=False),
         "runtime": details.get("runtime") or "",
@@ -461,6 +465,11 @@ def apply_item_metadata(
             # max_progress is an episode count for shows, not a page count.
             if item.media_type not in reading_types or values[field_name] is None:
                 continue
+        if (
+            field_name in {"series_name", "series_position"}
+            and values[field_name] is None
+        ):
+            continue
         if getattr(item, field_name) != values[field_name]:
             setattr(item, field_name, values[field_name])
             update_fields.append(field_name)
