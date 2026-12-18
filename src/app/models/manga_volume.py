@@ -1,7 +1,5 @@
 from django.db import models
 
-from app.models.choices import Status
-
 
 class MangaVolume(models.Model):
     """A tracked manga volume for a specific edition."""
@@ -20,22 +18,6 @@ class MangaVolume(models.Model):
     publisher = models.CharField(max_length=255, blank=True, default="")
     isbn = models.CharField(max_length=32, blank=True, default="")
     physical_owned = models.BooleanField(default=False)
-    status = models.CharField(
-        max_length=20,
-        choices=Status.choices,
-        null=True,
-        blank=True,
-        default=None,
-    )
-    score = models.DecimalField(
-        max_digits=3,
-        decimal_places=1,
-        null=True,
-        blank=True,
-    )
-    start_date = models.DateTimeField(null=True, blank=True)
-    end_date = models.DateTimeField(null=True, blank=True)
-    notes = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

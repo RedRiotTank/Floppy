@@ -866,7 +866,7 @@ class MediaDetailsViewTests(TestCase):
         gallery.assert_not_called()
 
     @patch("app.providers.services.get_media_metadata")
-    def test_comic_volume_issue_rows_render_shared_action_buttons(
+    def test_comic_volume_issue_rows_render_ownership_only(
         self, mock_get_metadata
     ):
         volume_metadata = {
@@ -949,47 +949,39 @@ class MediaDetailsViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response,
-            reverse(
-                "lists_modal",
-                args=[Sources.COMICVINE.value, MediaTypes.COMIC_ISSUE.value, "114214"],
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "lists_modal",
-                args=[Sources.COMICVINE.value, MediaTypes.COMIC_ISSUE.value, "114215"],
-            ),
-        )
-        self.assertContains(
+        self.assertContains(response, "grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4")
+        self.assertContains(response, "aspect-2/3")
+        self.assertContains(response, "On shelf")
+        self.assertContains(response, reverse("toggle_comic_issue_ownership"))
+        for issue_media_id in ("114214", "114215"):
+            self.assertNotContains(
+                response,
+                reverse(
+                    "lists_modal",
+                    args=[
+                        Sources.COMICVINE.value,
+                        MediaTypes.COMIC_ISSUE.value,
+                        issue_media_id,
+                    ],
+                ),
+            )
+        self.assertNotContains(
             response,
             reverse(
                 "history_modal",
                 args=[Sources.COMICVINE.value, MediaTypes.COMIC_ISSUE.value, "114214"],
             ),
         )
-        self.assertContains(
+        self.assertNotContains(
             response,
             reverse(
                 "update_media_score",
                 args=[MediaTypes.COMIC_ISSUE.value, tracked_issue.id],
             ),
         )
-        self.assertContains(response, 'x-data="{ trackOpen: false }"', count=2)
-        self.assertContains(response, "grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4")
-        self.assertContains(response, "aspect-2/3")
-        self.assertContains(response, reverse("toggle_comic_issue_ownership"))
+        self.assertNotContains(response, 'data-children-action="track"')
+        self.assertNotContains(response, 'title="Read"')
         self.assertNotContains(response, "data-detail-children-root")
-        self.assertContains(
-            response,
-            'class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"',
-        )
-        self.assertContains(
-            response,
-            'style="width: min(96vw, 72rem);"',
-        )
 
     @patch("app.providers.services.get_media_metadata")
     def test_comic_issue_details_renders_collection_section(self, mock_get_metadata):

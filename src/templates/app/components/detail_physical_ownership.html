@@ -21,11 +21,11 @@
           </div>
           {% if physical_state == "complete" %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
-              {% translate "Completed" %}
+              {% translate "Physical complete" %}
             </span>
           {% elif physical_state == "partial" %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300">
-              {% translate "In progress" %}
+              {% translate "Physical in progress" %}
             </span>
           {% else %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-[var(--color-surface-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-muted)]">

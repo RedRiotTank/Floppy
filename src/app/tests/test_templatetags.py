@@ -242,6 +242,23 @@ class AppTagsTests(TestCase):
         """Provider metadata statuses must not break tracking-status rendering."""
         self.assertEqual(app_tags.media_status_readable("Released"), "Released")
 
+    def test_reading_status_labels_are_distinct_for_comics_and_manga(self):
+        """Reading labels do not collide with physical collection labels."""
+        for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
+            with self.subTest(media_type=media_type):
+                self.assertEqual(
+                    app_tags.reading_status_readable(Status.COMPLETED.value, media_type),
+                    "Fully read",
+                )
+                self.assertEqual(
+                    app_tags.reading_status_readable(Status.IN_PROGRESS.value, media_type),
+                    "Reading",
+                )
+        self.assertEqual(
+            app_tags.reading_status_readable(Status.COMPLETED.value, MediaTypes.MOVIE.value),
+            "Completed",
+        )
+
     def test_default_source(self):
         """Test the default_source filter."""
         # Test all media types from the MediaTypes class

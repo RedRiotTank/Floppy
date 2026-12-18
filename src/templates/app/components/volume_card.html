@@ -1,6 +1,5 @@
 {% load i18n %}
 {% load app_tags %}
-{% load user_tags %}
 <div class="flex flex-col overflow-hidden rounded-lg bg-[var(--color-surface)] shadow-lg"
      {% if volume_kind == "manga" %}x-data="{ editingCover: false }"{% endif %}>
   <div class="relative">
@@ -16,13 +15,11 @@
              onerror="this.src='{{ IMG_NONE }}'">
       </button>
     {% else %}
-      {% if ep_detail_url %}<a href="{{ ep_detail_url }}" class="block">{% endif %}
       <img alt="{{ episode.title|default:episode.issue_number }}"
            class="aspect-2/3 w-full bg-[var(--color-surface-alt)] object-cover"
            loading="lazy"
            src="{{ episode.image_large|default:episode.image|default:IMG_NONE|image_url }}"
            onerror="this.src='{{ IMG_NONE }}'">
-      {% if ep_detail_url %}</a>{% endif %}
     {% endif %}
 
     {% if volume_kind == "manga" %}
@@ -32,22 +29,12 @@
           {% translate "On shelf" %}
         </span>
       {% endif %}
-      {% if volume.status == "Completed" %}
-        <div class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full bg-emerald-600/90 p-1" title="{% translate 'Completed' %}">
-          {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
-        </div>
-      {% endif %}
     {% else %}
       {% if episode.issue_number %}
         <span class="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-semibold text-white shadow-md">#{{ episode.issue_number }}</span>
       {% endif %}
       {% if episode.physical_owned %}
         <span class="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-medium text-emerald-300 shadow-md">{% translate "On shelf" %}</span>
-      {% endif %}
-      {% if episode.history %}
-        <div class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full bg-emerald-600/90 p-1" title="{% translate 'Read' %}">
-          {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
-        </div>
       {% endif %}
     {% endif %}
   </div>
@@ -61,43 +48,11 @@
       {% if volume.publisher %}
         <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">{{ volume.publisher }}</div>
       {% endif %}
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button"
-                hx-get="{% url 'track_manga_volume' %}?media_id={{ media.media_id|urlencode }}&amp;source={{ media.source|urlencode }}&amp;media_title={{ media.title|urlencode }}&amp;media_image={{ media.image|urlencode }}&amp;edition={{ manga_selected_edition.id|urlencode }}&amp;edition_label={{ manga_selected_edition.label|urlencode }}&amp;number={{ volume.number }}&amp;title={{ volume.title|urlencode }}&amp;image={{ volume.base_image|urlencode }}&amp;publisher={{ volume.publisher|urlencode }}&amp;isbn={{ volume.isbn|urlencode }}&amp;next={{ request.get_full_path|urlencode }}"
-                hx-target="#manga-volume-track-modal"
-                hx-swap="innerHTML"
-                onclick="window.dispatchEvent(new CustomEvent('manga-volume-track-open'))"
-                title="{% translate 'Track volume' %}"
-                aria-label="{% translate 'Track volume' %}"
-                class="p-2 rounded-full text-white transition duration-300 cursor-pointer {% if volume.tracked %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %}">
-          {% if volume.tracked %}
-            {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
-          {% else %}
-            {% include "app/icons/eye-closed.svg" with classes="w-4 h-4" %}
-          {% endif %}
-        </button>
-        {% if volume.score is not None %}
-          <span class="inline-flex items-center gap-1 text-xs font-medium text-yellow-300" title="{% translate 'Rating' %}">
-            {% include "app/icons/star.svg" with classes="w-3.5 h-3.5 fill-current" %}
-            {{ volume.score|floatformat:"-1" }}
-          </span>
-        {% endif %}
-        {% if volume.status %}
-          <span class="text-[11px] font-medium text-[var(--color-text-muted)]">{{ volume.status }}</span>
-        {% endif %}
-      </div>
     {% else %}
-      <div class="text-sm font-semibold text-[var(--color-text)]">
-        {% if ep_detail_url %}<a href="{{ ep_detail_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ episode.title|default:_("Unknown") }}</a>{% else %}{{ episode.title|default:_("Unknown") }}{% endif %}
-      </div>
+      <div class="text-sm font-semibold text-[var(--color-text)]">{{ episode.title|default:_("Unknown") }}</div>
       <div class="mt-0.5 text-xs text-[var(--color-text-muted)]">
         {% if episode.issue_number %}Issue #{{ episode.issue_number }}{% endif %}{% if episode.issue_number and episode.cover_date %} · {% endif %}{{ episode.cover_date|default:"" }}
       </div>
-      {% if not public_view|default:False and user.is_authenticated %}
-        <div class="mt-2 flex flex-wrap items-center gap-1.5">
-          {% include "app/components/detail_row_actions.html" with episode=episode action_media_type=MediaTypes.COMIC_ISSUE.value track_button_variant="media" track_button_title=_("Track Issue") history_item=episode detail_return_url=detail_return_url request=request csrf_token=csrf_token TRACK_TIME=TRACK_TIME user=user media_type=media_type MediaTypes=MediaTypes only %}
-        </div>
-      {% endif %}
     {% endif %}
 
     <div class="mt-auto pt-3">

@@ -425,7 +425,6 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
     owned_numbers_by_edition = {}
     saved_counts = {}
     custom_images_by_edition = {}
-    saved_tracking_by_volume = {}
     if current_instance:
         saved_rows = list(
             MangaVolume.objects.filter(manga=current_instance).values(
@@ -433,11 +432,6 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
                 "number",
                 "physical_owned",
                 "image_override",
-                "status",
-                "score",
-                "notes",
-                "start_date",
-                "end_date",
             ),
         )
         saved_ids = list(dict.fromkeys(row["edition"] for row in saved_rows))
@@ -451,7 +445,6 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
                 custom_images_by_edition.setdefault(edition_id, {})[
                     number
                 ] = row["image_override"]
-            saved_tracking_by_volume[(edition_id, number)] = row
     for edition in volume_editions:
         edition["owned_count"] = len(owned_numbers_by_edition.get(edition["id"], set()))
         edition["saved_count"] = saved_counts.get(edition["id"], 0)
@@ -494,20 +487,6 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
             volume["custom_image"] = custom_image
             volume["image"] = custom_image or base_image
             volume["owned"] = number in owned_numbers
-            saved_tracking = saved_tracking_by_volume.get(
-                (selected_edition["id"], number),
-                {},
-            )
-            volume["status"] = saved_tracking.get("status")
-            volume["score"] = saved_tracking.get("score")
-            volume["notes"] = saved_tracking.get("notes", "")
-            volume["tracked"] = bool(
-                volume["status"]
-                or volume["score"] is not None
-                or volume["notes"]
-                or saved_tracking.get("start_date")
-                or saved_tracking.get("end_date")
-            )
     if selected_edition:
         total_volumes = len(selected_edition.get("volumes") or [])
         owned_volumes = selected_edition.get("owned_count", 0)

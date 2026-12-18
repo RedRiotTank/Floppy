@@ -75,7 +75,7 @@
                   </div>
 
                   <div class="space-y-2">
-                    <div class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=user_media.status|media_status_readable %}Status: {{ value_1 }}{% endblocktranslate %}</div>
+                    <div class="text-xs text-[var(--color-text-muted)]">{% blocktranslate trimmed with value_1=user_media.status|reading_status_readable:media_type %}Status: {{ value_1 }}{% endblocktranslate %}</div>
 
                     {% if media.media_type != MediaTypes.MOVIE.value %}
                       <div class="text-xs text-[var(--color-text-muted)]">
@@ -527,8 +527,7 @@
                 {% elif media_type == MediaTypes.COMIC.value %}
                   <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4" id="episodes-batch">
                     {% for episode in media.episodes %}
-                      {% url 'media_details' source=episode.source media_type=episode.media_type media_id=episode.media_id title=episode.title|default:episode.issue_number|slug as ep_detail_url %}
-                      {% include "app/components/volume_card.html" with volume_kind="comic" episode=episode ep_detail_url=ep_detail_url media=media %}
+                      {% include "app/components/volume_card.html" with volume_kind="comic" episode=episode media=media %}
                     {% endfor %}
                   </div>
                   {% if episode_load_more %}

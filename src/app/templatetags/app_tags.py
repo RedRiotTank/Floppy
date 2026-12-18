@@ -825,6 +825,22 @@ def media_status_readable(media_status):
 
 
 @register.filter
+def reading_status_readable(media_status, media_type=None):
+    """Use reading-specific labels for comics/manga series tracking."""
+    if not media_status:
+        return _("No Status")
+    if media_type in {MediaTypes.COMIC.value, MediaTypes.MANGA.value}:
+        labels = {
+            Status.COMPLETED.value: _("Fully read"),
+            Status.IN_PROGRESS.value: _("Reading"),
+            Status.PLANNING.value: _("Plan to read"),
+        }
+        if media_status in labels:
+            return labels[media_status]
+    return media_status_readable(media_status)
+
+
+@register.filter
 def default_source(media_type):
     """Return the default source for the media type."""
     return config.get_default_source_name(media_type).label

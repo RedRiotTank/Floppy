@@ -67,7 +67,7 @@ class MediaCardModelTest(TestCase):
                 )
                 self.assertEqual(chip["position"], "top-right")
                 self.assertEqual(chip["color"], "#fbbf24")
-                self.assertEqual(chip["text"], "In progress")
+                self.assertEqual(chip["text"], "Physical in progress")
 
                 complete = SimpleNamespace(
                     physical_owned_count=2, physical_total_count=2,
@@ -81,7 +81,7 @@ class MediaCardModelTest(TestCase):
                     if chip["kind"] == "physical"
                 )
                 self.assertEqual(chip["color"], "#6ee7b7")
-                self.assertEqual(chip["text"], "Completed")
+                self.assertEqual(chip["text"], "Physical complete")
 
                 none = SimpleNamespace(
                     physical_owned_count=0, physical_total_count=2,

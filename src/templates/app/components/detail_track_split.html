@@ -3,7 +3,7 @@
 {# Split button for a tracked item: main action, then nothing, one icon-only segment, or a menu. #}
 {% media_track_actions media_type current_instance as track %}
 {% with main=track.actions.0 rest=track.actions|slice:"1:" %}
-  {% with status_label=current_instance.status|media_status_readable %}
+  {% with status_label=current_instance.status|reading_status_readable:media_type %}
     <div id="{% component_id 'track-action' media %}"
          data-track-action-root
          {% if swap_oob %}hx-swap-oob="outerHTML"{% endif %}
