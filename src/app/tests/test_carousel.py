@@ -703,3 +703,149 @@ class SeasonCarouselLogoLinkTests(TestCase):
             response.wsgi_request.floppy_controls["model"]["floppy_id"],
             str(show.floppy_identity.pk),
         )
+
+
+class PublicGalleryCarouselTests(TestCase):
+    """Anime, manga and comic carousels built from public/artwork providers."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        image_url_patch = patch(
+            "app.carousel.rewrite_image_url", side_effect=lambda url: url
+        )
+        image_url_patch.start()
+        self.addCleanup(image_url_patch.stop)
+
+    @patch("app.carousel._resolve_anilist_carousel", return_value=None)
+    @patch("app.providers.tmdb.get_carousel_image_url", side_effect=lambda path, size: f"{size}{path}")
+    @patch("app.providers.tmdb.carousel_media")
+    @patch("app.providers.tmdb.find", return_value={"tv_results": [{"id": 30991}]})
+    @patch("integrations.anime_mapping.resolve_provider_series_id")
+    def test_mal_anime_reuses_tmdb_carousel_through_tvdb_mapping(
+        self,
+        mock_mapping,
+        _mock_find,
+        mock_carousel,
+        _mock_image_url,
+        _mock_anilist,
+    ):
+        mock_mapping.side_effect = lambda mal_id, provider: (
+            "76885" if provider == "tvdb" else None
+        )
+        mock_carousel.return_value = {
+            "video": {"key": "trailer"},
+            "photos": [{"file_path": "/backdrop.jpg"}],
+            "logos": ["/logo.png"],
+            "backdrop_path": "/backdrop.jpg",
+        }
+
+        result = carousel.resolve_carousel_media(
+            MediaTypes.ANIME.value, Sources.MAL.value, "1"
+        )
+
+        self.assertEqual(result["overview"]["logo_url"], "w500/logo.png")
+        self.assertEqual(result["video"]["key"], "trailer")
+        mock_carousel.assert_called_once_with(
+            MediaTypes.TV.value, "30991", season_number=None
+        )
+
+    @patch("app.providers.anilist.public_media")
+    @patch("integrations.anime_mapping.resolve_provider_series_id", return_value=None)
+    def test_mal_anime_falls_back_to_anilist_and_caches(self, _mock_mapping, mock_anilist):
+        mock_anilist.return_value = {
+            "banner": "https://s4.anilist.co/banner.jpg",
+            "cover": "https://s4.anilist.co/cover.jpg",
+            "video": {"key": "abc123", "name": "Trailer"},
+        }
+
+        result = carousel.resolve_carousel_media(
+            MediaTypes.ANIME.value, Sources.MAL.value, "1"
+        )
+
+        self.assertEqual(result["overview"]["url"], "https://s4.anilist.co/banner.jpg")
+        self.assertEqual(result["hero"]["url"], "https://s4.anilist.co/banner.jpg")
+        self.assertEqual(result["photos"][0]["url"], "https://s4.anilist.co/cover.jpg")
+        self.assertEqual(result["video"]["key"], "abc123")
+        self.assertFalse(
+            carousel.confirmed_empty(MediaTypes.ANIME.value, Sources.MAL.value, "1")
+        )
+        warm = carousel.resolve_carousel_media(
+            MediaTypes.ANIME.value, Sources.MAL.value, "1", cached_only=True
+        )
+        self.assertEqual(warm["overview"]["url"], result["overview"]["url"])
+        self.assertEqual(mock_anilist.call_count, 1)
+
+    @patch("app.providers.anilist.public_media", return_value=None)
+    @patch("integrations.anime_mapping.resolve_provider_series_id", return_value=None)
+    def test_empty_mal_carousel_is_negative_cached(self, _mock_mapping, _mock_anilist):
+        self.assertIsNone(
+            carousel.resolve_carousel_media(
+                MediaTypes.ANIME.value, Sources.MAL.value, "999"
+            )
+        )
+        self.assertTrue(
+            carousel.confirmed_empty(MediaTypes.ANIME.value, Sources.MAL.value, "999")
+        )
+
+    @patch("app.providers.anilist.public_media")
+    def test_manga_gallery_includes_anilist_art_and_saved_volume_covers(self, mock_anilist):
+        from app.models import Manga, MangaVolume
+
+        item = Item.objects.create(
+            media_id="2",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Berserk",
+        )
+        manga = Manga.objects.create(item=item, user=get_user_model().objects.create_user("m", password="x"))
+        MangaVolume.objects.create(
+            manga=manga,
+            edition="ed",
+            edition_label="Edition",
+            number=1,
+            title="Volume 1",
+            image="https://covers.openlibrary.org/vol1.jpg",
+        )
+        mock_anilist.return_value = {
+            "banner": "https://s4.anilist.co/banner.jpg",
+            "cover": "https://s4.anilist.co/cover.jpg",
+            "video": None,
+        }
+
+        result = carousel.resolve_carousel_media(
+            MediaTypes.MANGA.value, Sources.MAL.value, "2"
+        )
+
+        urls = [photo["url"] for photo in result["photos"]]
+        self.assertIn("https://s4.anilist.co/cover.jpg", urls)
+        self.assertIn("https://covers.openlibrary.org/vol1.jpg", urls)
+        self.assertEqual(result["overview"]["url"], "https://s4.anilist.co/banner.jpg")
+
+    @patch("app.providers.comicvine.comic")
+    def test_comicvine_volume_builds_cover_gallery(self, mock_comic):
+        mock_comic.return_value = {
+            "image": "https://comicvine.gamespot.com/volume.jpg",
+            "issues": [
+                {"image": "https://comicvine.gamespot.com/1.jpg", "image_large": "https://comicvine.gamespot.com/1-large.jpg"},
+                {"image": "https://comicvine.gamespot.com/2.jpg", "image_large": "https://comicvine.gamespot.com/2-large.jpg"},
+            ],
+        }
+
+        result = carousel.resolve_carousel_media(
+            MediaTypes.COMIC.value, Sources.COMICVINE.value, "122670"
+        )
+
+        self.assertEqual(
+            [photo["url"] for photo in result["photos"]],
+            [
+                "https://comicvine.gamespot.com/1-large.jpg",
+                "https://comicvine.gamespot.com/2-large.jpg",
+            ],
+        )
+        self.assertIsNone(result["overview"])
+        self.assertIsNone(
+            carousel.resolve_carousel_media(
+                MediaTypes.COMIC.value, Sources.COMICVINE.value, "missing", cached_only=True
+            )
+        )

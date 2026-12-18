@@ -10,6 +10,7 @@ gallery are supported.
 
 import logging
 
+from django.conf import settings
 from django.core.cache import cache
 
 from app.image_cache import rewrite_image_url
@@ -18,12 +19,35 @@ from app.providers import credentials, services, tmdb
 
 logger = logging.getLogger(__name__)
 
-_TMDB_CAROUSEL_TYPES = (MediaTypes.MOVIE.value, MediaTypes.TV.value, MediaTypes.SEASON.value)
+_TMDB_CAROUSEL_TYPES = (
+    MediaTypes.MOVIE.value,
+    MediaTypes.TV.value,
+    MediaTypes.SEASON.value,
+    MediaTypes.ANIME.value,
+)
+_MAL_CAROUSEL_TYPES = (MediaTypes.ANIME.value, MediaTypes.MANGA.value)
+_PUBLIC_CAROUSEL_TTL_SUCCESS = 60 * 60 * 24 * 7
+_PUBLIC_CAROUSEL_TTL_ABSENT = 60 * 60 * 24
+
+
+def _public_carousel_cache_key(source, media_type, media_id):
+    return f"public_carousel_v1_{source}_{media_type}_{media_id}"
+
+
+def _peek_public_carousel(source, media_type, media_id):
+    cached = cache.get(_public_carousel_cache_key(source, media_type, media_id))
+    if isinstance(cached, dict) and "carousel" in cached:
+        return cached["carousel"]
+    return None
 
 
 def carousel_supported(media_type, source):
     """Return whether the given media_type/source combination can have a carousel."""
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
+        return True
+    if source == Sources.MAL.value and media_type in _MAL_CAROUSEL_TYPES:
+        return True
+    if source == Sources.COMICVINE.value and media_type == MediaTypes.COMIC.value:
         return True
     return bool(source == Sources.IGDB.value and media_type == MediaTypes.GAME.value)
 
@@ -35,6 +59,15 @@ def confirmed_empty(media_type, source, media_id, *, season_number=None) -> bool
     found empty on an earlier view can render the plain, non-carousel layout
     up front instead of paying for the lazy carousel round trip again.
     """
+    if (
+        source == Sources.MAL.value and media_type in _MAL_CAROUSEL_TYPES
+    ) or (
+        source == Sources.COMICVINE.value and media_type == MediaTypes.COMIC.value
+    ):
+        cached = cache.get(_public_carousel_cache_key(source, media_type, media_id))
+        if isinstance(cached, dict) and "carousel" in cached:
+            return cached["carousel"] is None
+        return False
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
         data = tmdb.peek_carousel_media(media_type, media_id, season_number=season_number)
         if data is None:
@@ -101,6 +134,10 @@ def resolve_carousel_media(
     media_type, source, media_id, *, season_number=None, cached_only=False
 ) -> dict | None:
     """Resolve gallery artwork; cached_only never calls a provider."""
+    if source == Sources.MAL.value and media_type in _MAL_CAROUSEL_TYPES:
+        return _resolve_mal_carousel(media_type, media_id, cached_only=cached_only)
+    if source == Sources.COMICVINE.value and media_type == MediaTypes.COMIC.value:
+        return _resolve_comicvine_carousel(media_id, cached_only=cached_only)
     if source == Sources.TMDB.value and media_type in _TMDB_CAROUSEL_TYPES:
         lookup = tmdb.peek_carousel_media if cached_only else tmdb.carousel_media
         data = lookup(media_type, media_id, season_number=season_number)
@@ -261,6 +298,216 @@ def resolve_carousel_media(
         return {"video": data["video"], "photos": photos, "overview": overview, "hero": hero}
 
     return None
+
+
+def _resolve_mal_carousel(media_type, media_id, *, cached_only):
+    """Resolve anime/manga carousel art from TMDB (anime) and AniList."""
+    cache_key = _public_carousel_cache_key(Sources.MAL.value, media_type, media_id)
+    cached = cache.get(cache_key)
+    if isinstance(cached, dict) and "carousel" in cached:
+        return cached["carousel"]
+    if cached_only:
+        return None
+
+    result = None
+    errored = False
+    with services.interactive_request_scope():
+        if media_type == MediaTypes.ANIME.value:
+            try:
+                result = _resolve_anime_tmdb_carousel(media_id)
+            except Exception:
+                errored = True
+                logger.warning(
+                    "Anime TMDB carousel lookup failed for %s",
+                    media_id,
+                    exc_info=True,
+                )
+        if result is None:
+            try:
+                result = _resolve_anilist_carousel(media_type, media_id)
+            except Exception:
+                errored = True
+                logger.warning(
+                    "AniList carousel lookup failed for %s %s",
+                    media_type,
+                    media_id,
+                    exc_info=True,
+                )
+    if result is not None:
+        cache.set(cache_key, {"carousel": result}, _PUBLIC_CAROUSEL_TTL_SUCCESS)
+    elif not errored:
+        cache.set(cache_key, {"carousel": None}, _PUBLIC_CAROUSEL_TTL_ABSENT)
+    return result
+
+
+def _resolve_anime_tmdb_carousel(media_id):
+    """Resolve a MAL anime to its TMDB TV id and reuse TMDB's carousel."""
+    from integrations import anime_mapping
+
+    tmdb_id = None
+    tvdb_id = anime_mapping.resolve_provider_series_id(media_id, "tvdb")
+    if tvdb_id:
+        found = tmdb.find(str(tvdb_id), "tvdb_id") or {}
+        tv_results = found.get("tv_results") or []
+        if tv_results:
+            tmdb_id = tv_results[0].get("id")
+    if not tmdb_id:
+        tmdb_id = anime_mapping.resolve_provider_series_id(media_id, "tmdb")
+    if not tmdb_id:
+        return None
+    return resolve_carousel_media(
+        MediaTypes.TV.value,
+        Sources.TMDB.value,
+        str(tmdb_id),
+        cached_only=False,
+    )
+
+
+def _resolve_anilist_carousel(media_type, media_id):
+    """Build a gallery from AniList public artwork and local manga volumes."""
+    from app.providers import anilist
+
+    data = anilist.public_media(media_type, media_id)
+    if not data:
+        return None
+
+    overview = None
+    hero = None
+    banner_url = None
+    if data.get("banner"):
+        banner_url = rewrite_image_url(data["banner"])
+        overview = {"url": banner_url, "thumb_url": banner_url}
+        hero = {"url": banner_url, "logo_url": None}
+
+    photos = []
+    seen = set()
+    if banner_url:
+        seen.add(banner_url)
+    cover_url = data.get("cover")
+    if cover_url:
+        cover_url = rewrite_image_url(cover_url)
+        if cover_url not in seen:
+            photos.append(
+                {
+                    "url": cover_url,
+                    "thumb_url": cover_url,
+                    "width": 400,
+                    "height": 600,
+                }
+            )
+            seen.add(cover_url)
+
+    if media_type == MediaTypes.MANGA.value:
+        from app.models import MangaVolume
+
+        rows = (
+            MangaVolume.objects.filter(
+                manga__item__media_id=str(media_id),
+                manga__item__source=Sources.MAL.value,
+            )
+            .values_list("image_override", "image")
+            .order_by("number")
+        )
+        for image_override, image in rows:
+            raw_url = image_override or image
+            if not raw_url or raw_url == settings.IMG_NONE:
+                continue
+            url = rewrite_image_url(raw_url)
+            if url in seen:
+                continue
+            photos.append(
+                {
+                    "url": url,
+                    "thumb_url": url,
+                    "width": 400,
+                    "height": 600,
+                }
+            )
+            seen.add(url)
+            if len(photos) >= 24:
+                break
+
+    video = data.get("video")
+    if not overview and not photos and not video:
+        return None
+    return {
+        "video": video,
+        "photos": photos,
+        "overview": overview,
+        "hero": hero,
+    }
+
+
+def _resolve_comicvine_carousel(media_id, *, cached_only):
+    """Build a comic-volume gallery from its Comic Vine issue covers."""
+    cache_key = _public_carousel_cache_key(
+        Sources.COMICVINE.value,
+        MediaTypes.COMIC.value,
+        media_id,
+    )
+    cached = cache.get(cache_key)
+    if isinstance(cached, dict) and "carousel" in cached:
+        return cached["carousel"]
+    if cached_only:
+        return None
+
+    try:
+        with services.interactive_request_scope():
+            from app.providers import comicvine
+
+            metadata = comicvine.comic(media_id)
+    except Exception:
+        logger.warning(
+            "Comic Vine carousel lookup failed for comic %s",
+            media_id,
+            exc_info=True,
+        )
+        return None
+
+    photos = []
+    seen = set()
+    for issue in metadata.get("issues") or []:
+        raw_url = issue.get("image_large") or issue.get("image")
+        if not raw_url or raw_url == settings.IMG_NONE:
+            continue
+        url = rewrite_image_url(raw_url)
+        if url in seen:
+            continue
+        photos.append(
+            {
+                "url": url,
+                "thumb_url": url,
+                "width": 400,
+                "height": 600,
+            }
+        )
+        seen.add(url)
+        if len(photos) >= 24:
+            break
+    if not photos:
+        raw_url = metadata.get("image")
+        if raw_url and raw_url != settings.IMG_NONE:
+            url = rewrite_image_url(raw_url)
+            photos.append(
+                {
+                    "url": url,
+                    "thumb_url": url,
+                    "width": 400,
+                    "height": 600,
+                }
+            )
+
+    result = (
+        {"video": None, "photos": photos, "overview": None, "hero": None}
+        if photos
+        else None
+    )
+    cache.set(
+        cache_key,
+        {"carousel": result},
+        _PUBLIC_CAROUSEL_TTL_SUCCESS if result else _PUBLIC_CAROUSEL_TTL_ABSENT,
+    )
+    return result
 
 
 def _igdb_image_url(image_id):

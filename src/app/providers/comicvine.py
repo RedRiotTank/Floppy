@@ -186,6 +186,20 @@ def get_image(response):
     return settings.IMG_NONE
 
 
+def get_large_image(response):
+    """Return the largest available Comic Vine image URL."""
+    image = response.get("image") if isinstance(response, dict) else None
+    if not isinstance(image, dict):
+        return settings.IMG_NONE
+    return (
+        image.get("super_url")
+        or image.get("screen_url")
+        or image.get("original_url")
+        or image.get("medium_url")
+        or settings.IMG_NONE
+    )
+
+
 def get_synopsis(response):
     """Return the synopsis."""
     # Imported here, not at module scope: beautifulsoup4 is only needed to
@@ -350,6 +364,7 @@ def get_volume_issues(volume_id, limit=100, user=None, offset=0):
                 "issue_number": item.get("issue_number") or "",
                 "title": item.get("name") or "",
                 "image": get_image(item),
+                "image_large": get_large_image(item),
                 "cover_date": item.get("cover_date"),
                 "site_detail_url": item.get("site_detail_url"),
                 "history": [],
