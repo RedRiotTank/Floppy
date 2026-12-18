@@ -1130,6 +1130,38 @@
         </div>
       </section>
 
+      <!-- Physical Ownership Tracking Section -->
+      <section id="physical-ownership" class="preferences-section">
+        <div class="preferences-section-header">
+          <div class="preferences-section-icon">{% include "app/icons/cube.svg" with classes="w-5 h-5" %}</div>
+          <div>
+            <h3>{% translate "Physical Ownership Tracking" %}</h3>
+            <p>{% translate "Choose which media types show per-entry physical ownership toggles and On shelf marks. Manga volumes are tracked per volume and edition on each manga page." %}</p>
+          </div>
+        </div>
+        <input type="hidden" name="physical_tracking_present" value="1">
+        <div class="preferences-grid">
+          {% for media_type in physical_media_types %}
+            <div class="flex items-center justify-between gap-3 rounded-md bg-[var(--color-surface-strong)] p-3">
+              <div class="flex items-center gap-2 text-[var(--color-text-secondary)]">
+                {% icon media_type is_active=False %}
+                <span class="text-sm font-medium">{{ media_type|media_type_readable_plural }}</span>
+              </div>
+              <label class="relative inline-flex cursor-pointer items-center">
+                {% with physical_field=media_type|add:"_physical_enabled" %}
+                  <input class="peer sr-only"
+                         type="checkbox"
+                         name="physical_tracking_checkboxes"
+                         value="{{ media_type }}"
+                         {% if user|get_attr:physical_field %}checked{% endif %}>
+                {% endwith %}
+                <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
+              </label>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
       <!-- Automation Section -->
       <section id="automation" class="preferences-section"
            x-data="{ enabled: {{ auto_pause_enabled|yesno:'true,false' }}, rules: JSON.parse('{{ auto_pause_rules_json|escapejs }}') || [], defaultLibrary: 'all', libraryLabels: JSON.parse('{{ library_labels_json|escapejs }}'), init() { this.enabled = this.rules.length > 0; }, addRule() { const library = this.defaultLibrary || 'all'; this.rules.push({ library, weeks: 16 }); this.enabled = this.rules.length > 0; }, removeRule(index) { this.rules.splice(index, 1); this.enabled = this.rules.length > 0; }, primaryButtonLabel() { return this.rules.length ? gettext('Enabled. Click to add additional rule.') : gettext('Disabled. Click to add rule.'); }, handlePrimaryAction() { this.addRule(); } }">

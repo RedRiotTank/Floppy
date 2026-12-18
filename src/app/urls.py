@@ -10,6 +10,7 @@ from app import (
     history_views,
     manga_volume_views,
     media_details_views,
+    ownership_views,
     progress_views,
     review_views,
     views,
@@ -163,6 +164,11 @@ urlpatterns = [
         "update-score/<media_type:media_type>/<int:instance_id>",
         views.update_media_score,
         name="update_media_score",
+    ),
+    path(
+        "update-physical-ownership/<media_type:media_type>/<int:instance_id>",
+        ownership_views.update_physical_ownership,
+        name="update_physical_ownership",
     ),
     path(
         "update-episode-score/<int:season_id>/<int:episode_number>",

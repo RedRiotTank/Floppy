@@ -1749,6 +1749,11 @@ def preferences(request):
     media_types = [
         mt.value for mt in MediaTypes if mt.value != MediaTypes.EPISODE.value
     ]
+    physical_media_types = [
+        media_type
+        for media_type in media_types
+        if media_type != MediaTypes.MANGA.value
+    ]
     active_libraries = [
         library
         for library in request.user.get_active_media_types()
@@ -1845,6 +1850,18 @@ def preferences(request):
                 if current_value != is_enabled:
                     setattr(request.user, enabled_field, is_enabled)
                     fields_to_update.append(enabled_field)
+
+        if "physical_tracking_present" in request.POST:
+            physical_checked = set(request.POST.getlist("physical_tracking_checkboxes"))
+            for media_type in media_types:
+                physical_field = f"{media_type}_physical_enabled"
+                is_enabled = (
+                    media_type != MediaTypes.MANGA.value
+                    and media_type in physical_checked
+                )
+                if getattr(request.user, physical_field, False) != is_enabled:
+                    setattr(request.user, physical_field, is_enabled)
+                    fields_to_update.append(physical_field)
 
         if (
             date_format
@@ -2109,6 +2126,7 @@ def preferences(request):
 
     context = {
         "media_types": media_types,
+        "physical_media_types": physical_media_types,
         "active_libraries": active_libraries,
         "auto_pause_enabled": request.user.auto_pause_in_progress_enabled,
         "auto_pause_rules_json": json.dumps(request.user.auto_pause_rules or []),

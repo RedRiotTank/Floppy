@@ -56,6 +56,8 @@ function normalizeField(field) {
     label: field.label || field.name,
     type: field.type || 'text',
     value: field.value ?? '',
+    checked: field.type === 'checkbox'
+      && ['1', 'true', 'on', 'yes', 'True'].includes(String(field.value ?? '').toLowerCase()),
     required: Boolean(field.required),
     options: (field.options || []).map(option => ({
       value: asString(option.value),

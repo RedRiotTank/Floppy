@@ -237,6 +237,9 @@
             {% sidebar_react media_type as sidebar %}{% if sidebar.props %}{{ sidebar.props|json_script:sidebar.id }}{% endif %}<div data-sidebar-root data-props-id="{{ sidebar.id }}">
             <div class="h-16 border-b border-[var(--color-border)] flex items-center px-6">
               <h1 class="flex items-center">
+                <a href="{% url 'home' %}"
+                   class="flex items-center"
+                   aria-label="{% translate 'Floppy home' %}">
                 {% if user.is_authenticated and user.logo_style == 'monochrome' %}
                   <img src="{% static 'img/floppy-logo-white.png' %}"
                        alt="Floppy"
@@ -252,6 +255,7 @@
                        height="48"
                        class="h-9 w-auto">
                 {% endif %}
+                </a>
               </h1>
             </div>
             {# hx-boost: swap the body instead of reloading on sidebar navigation #}
@@ -293,10 +297,10 @@
                 {% for item in sidebar_media_types %}
                   {% if item.saved_views %}
                     {% url 'medialist' media_type=item.media_type as media_list_url %}
-                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url|add:"?status=All" group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
+                    {% include "app/components/sidebar_saved_views.html" with group_key=item.media_type group_url=media_list_url group_label=item.display_name group_current=media_type|str_equals:item.media_type saved_views=item.saved_views %}
                   {% else %}
                     <li>
-                      <a href="{% url 'medialist' media_type=item.media_type %}?status=All"
+                      <a href="{% url 'medialist' media_type=item.media_type %}"
                          class="flex items-center space-x-3 px-4 py-2 rounded-md transition-colors duration-200 text-sm {% if media_type == item.media_type %}text-[var(--color-text)] bg-[var(--color-border)]{% else %}text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)]{% endif %}">
                         {% icon item.media_type is_active=media_type|str_equals:item.media_type %}
                         <span>{{ item.display_name }}</span>

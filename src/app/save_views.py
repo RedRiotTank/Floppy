@@ -597,12 +597,47 @@ def media_save(request):
                     media=media.item,
                 )
 
+            def _physical_ownership_fragment():
+                if not request.user.is_physical_tracking_enabled(media_type):
+                    return None
+                return render_to_string(
+                    "app/components/detail_physical_ownership.html",
+                    {
+                        "media": media.item,
+                        "media_type": media_type,
+                        "current_instance": media,
+                        "user": request.user,
+                        "public_view": False,
+                        "physical_ownership_slot_oob": True,
+                    },
+                    request=request,
+                )
+
+            def _manga_progress_fragment():
+                if media_type != MediaTypes.MANGA.value:
+                    return None
+                return render_to_string(
+                    "app/components/detail_manga_progress.html",
+                    {
+                        "media": media.item,
+                        "media_type": media_type,
+                        "current_instance": media,
+                        "user": request.user,
+                        "public_view": False,
+                        "manga_max_progress": getattr(media, "max_progress", None),
+                        "manga_progress_oob": True,
+                    },
+                    request=request,
+                )
+
             for label, build in (
                 ("activity subtitle", _activity_subtitle_fragment),
                 ("score chip", _score_chip_fragment),
                 ("progress card", _progress_card_fragment),
                 ("card rating", _card_rating_fragment),
                 ("status chip", _status_chip_fragment),
+                ("physical ownership", _physical_ownership_fragment),
+                ("manga progress", _manga_progress_fragment),
                 ("season cascade pill", _season_cascade_fragment),
                 ("notes section", _notes_section_fragment),
             ):

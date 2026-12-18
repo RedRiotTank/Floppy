@@ -220,6 +220,15 @@
       </span>
     </div>
   {% endif %}
+  {% if current_instance and current_instance.physical_owned and not public_view|default:False and user|physical_tracking_enabled:media_type %}
+    <div class="mb-3 flex justify-center md:justify-start">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
+            title="{% translate 'Owned physically' %}">
+        {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
+        {% translate "Owned physically" %}
+      </span>
+    </div>
+  {% endif %}
   {% if media.media_type == MediaTypes.BOOK.value and media.series_name %}
     <p class="text-[var(--color-link)] font-medium mb-4 text-center md:text-start">
       {{ media.series_name }}

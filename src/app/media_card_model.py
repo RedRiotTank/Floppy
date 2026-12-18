@@ -412,6 +412,22 @@ def _corner_chips(ctx, media_type):
             "color": "#7dd3fc",
             "title": _("Endless game"),
         })
+    user = ctx.get("user")
+    if (
+        media
+        and _safe(media, "physical_owned")
+        and media_type != MediaTypes.MANGA.value
+        and not ctx.get("public_view")
+        and callable(getattr(user, "is_physical_tracking_enabled", None))
+        and user.is_physical_tracking_enabled(media_type)
+    ):
+        chips.append({
+            "kind": "physical",
+            "position": "bottom-right",
+            "text": _("On shelf"),
+            "color": "#6ee7b7",
+            "title": _("Owned physically"),
+        })
     if (
         media_type == MediaTypes.SEASON.value
         and _safe(item, "provider_metadata_status") == "local_only_missing_season"

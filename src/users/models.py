@@ -869,6 +869,56 @@ class User(AbstractUser):
         choices=MediaStatusChoices,
     )
 
+    # Physical ownership tracking toggles
+    tv_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for TV shows",
+    )
+    season_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for TV seasons",
+    )
+    movie_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for movies",
+    )
+    anime_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for anime",
+    )
+    manga_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for manga",
+    )
+    game_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for games",
+    )
+    boardgame_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for board games",
+    )
+    book_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for books",
+    )
+    comic_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for comics",
+    )
+    music_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for music",
+    )
+    podcast_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for podcasts",
+    )
+    video_physical_enabled = models.BooleanField(
+        default=False,
+        help_text="Enable physical ownership tracking for videos",
+    )
+
     # UI preferences
     clickable_media_cards = models.BooleanField(
         default=False,
@@ -2062,6 +2112,15 @@ class User(AbstractUser):
 
         # CURRENT_DATE is the default
         return now
+
+    def is_physical_tracking_enabled(self, media_type):
+        """Return whether physical ownership tracking is enabled for a media type.
+
+        Manga ownership is tracked per volume/edition instead of per series.
+        """
+        if media_type == MediaTypes.MANGA.value:
+            return False
+        return bool(getattr(self, f"{media_type}_physical_enabled", False))
 
     def get_enabled_media_types(self):
         """Return a list of enabled media type values based on user preferences."""

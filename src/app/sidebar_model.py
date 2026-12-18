@@ -80,10 +80,9 @@ def sidebar_model(request, user, media_type):
         )
     for item in app_tags.get_sidebar_media_types({"request": request}, user):
         kind = item["media_type"]
-        # Explicitly unfiltered: the parent resets restrictive filters (and
-        # the persisted status fallback) while ordinary presentation
-        # preferences still apply (#2294).
-        href = f"{reverse('medialist', kwargs={'media_type': kind})}?status=All"
+        # The category link keeps the viewer's saved status/sort defaults so
+        # categories open on Completed entries sorted by recent activity.
+        href = reverse("medialist", kwargs={"media_type": kind})
         active = media_type == kind
         icon = type_icon(kind)
         if item["saved_views"]:
@@ -128,6 +127,7 @@ def sidebar_model(request, user, media_type):
             "src": static("img/floppy-logo-white.png" if mono else "img/floppy-logo.png"),
             "srcSet": None if mono else f'{static("img/floppy-logo.png")} 1x, {static("img/floppy-logo@2x.png")} 2x',
             "mono": bool(mono),
+            "href": reverse("home"),
         },
         "primary": primary,
         "secondary": secondary,

@@ -456,11 +456,15 @@ export function Sidebar({
   return <MenuLayerContext.Provider value={menuLayerProps}><View onLayout={event => setRootHeight(event.nativeEvent.layout.height)}
     style={[styles.root, { backgroundColor: palette.sidebar }, style]}>
     {showLogo ? <View style={[styles.header, { borderBottomColor: palette.border }]}>
+      <Pressable {...(logo.href ? { href: logo.href } : {})}
+        accessibilityRole="link" accessibilityLabel={logo.alt || labels.logo || 'Home'}
+        style={({ focused }) => [styles.logoLink, focused && palette.focusStyle]}>
       {logo.src
         ? <Image accessible accessibilityLabel={logo.alt || labels.logo}
           resizeMode={logo.mono ? 'cover' : 'contain'} source={{ uri: logo.src }}
           style={logo.mono ? styles.logoMono : styles.logo} />
         : <Text style={[styles.logoText, { color: palette.text }]}>{logo.text || labels.logo}</Text>}
+      </Pressable>
     </View> : null}
     <ScrollView style={styles.primary}
       aria-hidden={navOpen}
@@ -533,6 +537,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0, flexDirection: 'column' },
   header: { height: 64, flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 24, borderBottomWidth: 1 },
+  logoLink: { flexDirection: 'row', alignItems: 'center', borderRadius: 6 },
   logo: { width: 118, height: 36 },
   logoMono: { width: 158, height: 36 },
   logoText: { fontSize: 20, fontWeight: '700', letterSpacing: 0.2 },

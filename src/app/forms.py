@@ -536,6 +536,7 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
             "score",
             "progress",
             "status",
+            "physical_owned",
             "start_date",
             "end_date",
             "notes",
@@ -573,6 +574,7 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
         }
         labels = {
             "entry_source": _("Source"),
+            "physical_owned": _("Owned physically"),
         }
 
     def __init__(self, *args, **kwargs):
@@ -580,6 +582,27 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
         # Safely pop max_progress and user if they're passed (some form subclasses use them, others don't)
         kwargs.pop("max_progress", None)
         super().__init__(*args, **kwargs)
+        media_type = self.data.get("media_type") if self.is_bound else None
+        if not media_type and self.initial:
+            media_type = self.initial.get("media_type")
+        if (
+            not media_type
+            and getattr(self.instance, "item_id", None)
+            and self.instance.item is not None
+        ):
+            media_type = self.instance.item.media_type
+        user = getattr(self, "user", None)
+        if user is None and getattr(self.instance, "user_id", None):
+            user = self.instance.user
+        if "physical_owned" in self.fields and (
+            media_type == MediaTypes.MANGA.value
+            or (
+                user is not None
+                and media_type
+                and not user.is_physical_tracking_enabled(media_type)
+            )
+        ):
+            self.fields.pop("physical_owned")
         # Make date fields optional to allow submission without dates
         if "start_date" in self.fields:
             self.fields["start_date"].required = False
@@ -638,6 +661,7 @@ class ReadingForm(MediaForm):
             "progress",
             "reading_time",
             "status",
+            "physical_owned",
             "start_date",
             "end_date",
             "notes",
@@ -698,6 +722,7 @@ class MovieForm(MediaForm):
         fields = [
             "score",
             "status",
+            "physical_owned",
             "start_date",
             "end_date",
             "notes",
@@ -833,7 +858,7 @@ class TvForm(MediaForm):
         """Bind form to model."""
 
         model = TV
-        fields = ["score", "status", "notes", "entry_source"]
+        fields = ["score", "status", "physical_owned", "notes", "entry_source"]
 
 
 class SeasonForm(MediaForm):
@@ -854,6 +879,7 @@ class SeasonForm(MediaForm):
         fields = [
             "score",
             "status",
+            "physical_owned",
             "notes",
             "entry_source",
         ]

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { Title } from './Title';
@@ -121,12 +121,33 @@ function NumberStepper({ field, value, onChange, error, palette, labels }) {
 }
 
 function fieldType(field) {
+  if (field.type === 'checkbox') return 'checkbox';
   if (field.options?.length) return 'select';
   if (field.type === 'date' || field.name === 'start_date' || field.name === 'end_date') return 'date';
   if (field.type === 'textarea') return 'textarea';
   if (field.type === 'number') return 'number';
   if (field.type === 'rating') return 'rating';
   return 'text';
+}
+
+function isChecked(value) {
+  return value === true || ['1', 'true', 'on', 'yes'].includes(String(value ?? '').toLowerCase());
+}
+
+function CheckboxField({ field, value, onChange, palette, error }) {
+  const checked = isChecked(value);
+  return <FormField label={field.label} help={field.help} error={error} palette={palette}>
+    <View style={styles.checkboxRow}>
+      <Switch
+        accessibilityLabel={field.label}
+        value={checked}
+        onValueChange={next => onChange(next ? '1' : '0')}
+        trackColor={{ false: palette.surfaceMuted || palette.border, true: palette.accent }}
+        thumbColor={palette.accentContrast || '#ffffff'}
+      />
+      <Text style={{ color: palette.textSecondary }}>{checked ? (field.checkedLabel || 'On') : (field.uncheckedLabel || 'Off')}</Text>
+    </View>
+  </FormField>;
 }
 
 function HeaderBar({ title, subtitle, closeLabel, onClose, closeRef, palette }) {
@@ -416,6 +437,15 @@ export function TrackForm({
         palette={palette} filter popover renderPicker={renderSelectPicker} value={value} options={field.options}
         onChange={event => change(field.name, event.target.value)} />;
     }
+    if (type === 'checkbox') {
+      const checked = isChecked(value);
+      return <GroupedRow key={field.name} icon={icon} label={field.label} palette={palette}>
+        <Switch accessibilityLabel={field.label} value={checked}
+          onValueChange={next => change(field.name, next ? '1' : '0')}
+          trackColor={{ false: palette.surfaceMuted || palette.border, true: palette.accent }}
+          thumbColor={palette.accentContrast || '#ffffff'} />
+      </GroupedRow>;
+    }
     if (type === 'date') {
       // Short labels keep the date and time buttons on one line.
       const dateLabel = field.name === 'start_date' ? (labels.start || 'Start') : field.name === 'end_date' ? (labels.end || 'End') : field.label;
@@ -480,6 +510,10 @@ export function TrackForm({
         value={value} options={field.options} palette={inputPalette}
         onChange={event => change(field.name, event.target.value)} />
       </FormField>;
+    } else if (type === 'checkbox') {
+      control = <CheckboxField field={field} value={value}
+        onChange={next => change(field.name, next)} palette={palette}
+        error={fieldErrors[field.name]} />;
     } else if (type === 'date') {
       control = <FormField label={field.label} required={field.required}
         help={field.help} error={fieldErrors[field.name]} palette={palette}>
@@ -669,6 +703,7 @@ const styles = StyleSheet.create({
   cell: { flexBasis: '48.5%', maxWidth: '48.5%', flexGrow: 1, minWidth: 0 },
   fullCell: { width: '100%' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 4 },
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 },
   numberInput: { minHeight: 46, borderWidth: 1, borderRadius: 6, paddingLeft: 10, paddingRight: 44, fontSize: 14 },
   stepper: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 34 },
   stepButton: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },

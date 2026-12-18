@@ -362,6 +362,7 @@ def track_modal_field_groups(form, *, hidden_field_names, metadata_field_names=N
         for field_name in (
             "score",
             "status",
+            "physical_owned",
             "progress",
             "reading_time",
             "start_date",
@@ -419,11 +420,15 @@ def _track_form_field_value(field, track_time):
     value = field.value()
     if field.name in {"start_date", "end_date"}:
         return _track_form_date_value(value, track_time)
+    if isinstance(field.field, forms.BooleanField):
+        return "1" if value else "0"
     return "" if value is None else str(value)
 
 
 def _track_form_field_type(field):
     widget = field.field.widget
+    if isinstance(widget, forms.CheckboxInput):
+        return "checkbox"
     if isinstance(widget, forms.Select):
         return "select"
     if field.name in {"start_date", "end_date"} or isinstance(

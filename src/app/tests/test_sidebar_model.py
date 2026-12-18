@@ -34,8 +34,9 @@ class SidebarModelTest(TestCase):
         props = self.props(reverse("medialist", kwargs={"media_type": "movie"}))
         movie_href = reverse("medialist", kwargs={"media_type": "movie"})
         movie = next(item for item in props["primary"] if item["href"].startswith(movie_href))
-        # The parent links to the explicit unfiltered view (#2294).
-        self.assertEqual(movie["href"], f"{movie_href}?status=All")
+        # The parent keeps the viewer's status/sort defaults (Completed/end date).
+        self.assertEqual(movie["href"], movie_href)
+        self.assertEqual(props["logo"]["href"], reverse("home"))
         self.assertTrue(movie["active"])
         self.assertFalse(props["bottom"]["settings"]["active"])
         self.assertEqual(props["userId"], str(self.user.pk))

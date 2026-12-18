@@ -313,6 +313,10 @@ def book(media_id, edition_id=None, user=None):
             featured_book_series {
               position
               series_id
+              series {
+                id
+                name
+              }
             }
           }
         }
@@ -828,7 +832,12 @@ def process_series_data(featured_series, user=None):
         return {}
 
     series_id = featured_series.get("series_id")
-    series_name = None
+    series_info = featured_series.get("series") or {}
+    series_name = (
+        series_info.get("name")
+        or featured_series.get("series_name")
+        or None
+    )
     series_books = []
 
     if series_id:

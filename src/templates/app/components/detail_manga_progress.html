@@ -1,0 +1,29 @@
+{% load i18n %}
+{% if current_instance and not public_view|default:False and media_type == MediaTypes.MANGA.value %}
+  {% firstof manga_max_progress media.max_progress current_instance.max_progress as resolved_manga_max %}
+  <div id="detail-manga-progress"
+       {% if manga_progress_oob %}hx-swap-oob="outerHTML"{% endif %}
+       class="mb-6 rounded-lg bg-[var(--color-surface)] p-4">
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold text-[var(--color-text)]">{% translate "Chapter progress" %}</h3>
+      <span class="text-sm font-medium text-[var(--color-text-secondary)]">
+        {% if current_instance.progress_is_percentage %}
+          {{ current_instance.formatted_progress }}
+        {% else %}
+          {{ current_instance.formatted_progress }}{% if resolved_manga_max %} / {{ resolved_manga_max }}{% endif %}
+        {% endif %}
+      </span>
+    </div>
+    {% if not current_instance.progress_is_percentage %}
+      <p class="text-xs text-[var(--color-text-muted)]">
+        {% blocktranslate count counter=current_instance.progress %}{{ counter }} chapter read{% plural %}{{ counter }} chapters read{% endblocktranslate %}
+      </p>
+    {% endif %}
+    {% if resolved_manga_max and not current_instance.progress_is_percentage %}
+      {% widthratio current_instance.progress resolved_manga_max 100 as manga_progress_width %}
+      <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-strong)]">
+        <div class="h-full rounded-full bg-indigo-500" style="width: {{ manga_progress_width }}%"></div>
+      </div>
+    {% endif %}
+  </div>
+{% endif %}

@@ -122,6 +122,15 @@ def get_attr(obj, attr):
     return getattr(obj, attr, None)
 
 
+@register.filter
+def physical_tracking_enabled(user, media_type):
+    """Return True if physical ownership tracking is enabled for a media type."""
+    check = getattr(user, "is_physical_tracking_enabled", None)
+    if not callable(check):
+        return False
+    return check(media_type)
+
+
 SOURCES_CONFIG = {
     "kitsu": {
         "name": "Kitsu",

@@ -87,6 +87,7 @@ DETAIL_LAYOUT_FAMILIES = {
             "content": _zone(
                 "Main content",
                 ("notes", "Notes"),
+                ("volumes", "Volumes"),
                 ("related", "Related titles"),
                 ("cast", "Cast"),
                 ("crew", "Crew"),

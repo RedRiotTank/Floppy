@@ -4,9 +4,10 @@ from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
-from app.forms import GameForm
+from app.forms import BookForm, GameForm
 from app.media_details_views import _get_manga_volume_context
 from app.models import (
+    Book,
     Game,
     GameCategoryChoices,
     Item,
@@ -16,6 +17,7 @@ from app.models import (
     Sources,
     Status,
 )
+from users.appearance import default_detail_layouts
 
 
 class FloppyPortTests(TestCase):
@@ -31,6 +33,58 @@ class FloppyPortTests(TestCase):
         self.assertEqual(self.user.movie_status, "Completed")
         self.assertEqual(self.user.manga_sort, "end_date")
         self.assertEqual(self.user.manga_status, "Completed")
+
+    def test_manga_volumes_section_is_in_media_layout(self):
+        self.assertIn("volumes", default_detail_layouts()["media"]["content"])
+
+    def test_sidebar_logo_links_home(self):
+        self.user.book_physical_enabled = True
+        self.user.save(update_fields=["book_physical_enabled"])
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, f'href="{reverse("home")}"')
+
+    def test_physical_ownership_defaults_and_book_toggle(self):
+        self.assertFalse(self.user.is_physical_tracking_enabled(MediaTypes.MANGA.value))
+        self.assertFalse(self.user.is_physical_tracking_enabled(MediaTypes.BOOK.value))
+        self.user.book_physical_enabled = True
+        self.user.save(update_fields=["book_physical_enabled"])
+        self.assertTrue(self.user.is_physical_tracking_enabled(MediaTypes.BOOK.value))
+
+        item = Item.objects.create(
+            media_id="book-physical",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.BOOK.value,
+            library_media_type=MediaTypes.BOOK.value,
+            title="Physical Book",
+            image="https://example.com/book.jpg",
+        )
+        book = Book.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+        )
+        form = BookForm(
+            {"media_type": MediaTypes.BOOK.value, "source": Sources.MANUAL.value, "media_id": "book-physical"},
+            instance=book,
+            user=self.user,
+        )
+        self.assertIn("physical_owned", form.fields)
+        response = self.client.post(
+            reverse("update_physical_ownership", args=[MediaTypes.BOOK.value, book.id]),
+            {"physical_owned": "1"},
+        )
+        self.assertEqual(response.status_code, 302)
+        book.refresh_from_db()
+        self.assertTrue(book.physical_owned)
+        self.user.book_physical_enabled = False
+        self.user.save(update_fields=["book_physical_enabled"])
+        response = self.client.post(
+            reverse("update_physical_ownership", args=[MediaTypes.BOOK.value, book.id]),
+            {"physical_owned": "0"},
+        )
+        self.assertEqual(response.status_code, 400)
+        book.refresh_from_db()
+        self.assertTrue(book.physical_owned)
 
     def test_game_endless_category(self):
         form = GameForm(

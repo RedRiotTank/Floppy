@@ -155,6 +155,10 @@ class Media(models.Model):
     start_date = models.DateTimeField(null=True, blank=True)
     end_date = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
+    physical_owned = models.BooleanField(
+        default=False,
+        help_text="Whether this media is physically owned (on shelf)",
+    )
     # Review publication for this note (issue #2449). The note text stays
     # the single source; these fields only say whether/how it is shared.
     review_visibility = models.CharField(
