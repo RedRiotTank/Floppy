@@ -220,14 +220,36 @@
       </span>
     </div>
   {% endif %}
-  {% if current_instance and current_instance.physical_owned and not public_view|default:False and user|physical_tracking_enabled:media_type %}
-    <div class="mb-3 flex justify-center md:justify-start">
-      <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
-            title="{% translate 'Owned physically' %}">
-        {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
-        {% translate "Owned physically" %}
-      </span>
-    </div>
+  {% if current_instance and not public_view|default:False %}
+    {% if media_type == "comic" or media_type == "manga" %}
+      {% if physical_state == "complete" %}
+        <div class="mb-3 flex justify-center md:justify-start">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
+                title="{% translate 'Owned physically' %}">
+            {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
+            {% translate "Completed" %}
+            {% if physical_total_count %}· {{ physical_owned_count }}/{{ physical_total_count }}{% endif %}
+          </span>
+        </div>
+      {% elif physical_state == "partial" %}
+        <div class="mb-3 flex justify-center md:justify-start">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-sm font-medium text-amber-300"
+                title="{% translate 'Owned physically' %}">
+            {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
+            {% translate "In progress" %}
+            {% if physical_total_count %}· {{ physical_owned_count }}/{{ physical_total_count }}{% endif %}
+          </span>
+        </div>
+      {% endif %}
+    {% elif current_instance.physical_owned and user|physical_tracking_enabled:media_type %}
+      <div class="mb-3 flex justify-center md:justify-start">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
+              title="{% translate 'Owned physically' %}">
+          {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
+          {% translate "Owned physically" %}
+        </span>
+      </div>
+    {% endif %}
   {% endif %}
   {% if media.media_type == MediaTypes.BOOK.value and media.series_name %}
     <p class="text-[var(--color-link)] font-medium mb-4 text-center md:text-start">

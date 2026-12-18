@@ -11,6 +11,9 @@ from app.models import (
     Game,
     GameCategoryChoices,
     Item,
+    Comic,
+    ComicIssue,
+    ComicIssueOwnership,
     Manga,
     MangaVolume,
     MediaTypes,
@@ -175,6 +178,85 @@ class FloppyPortTests(TestCase):
         )
         self.assertEqual(context["manga_selected_edition"]["id"], "ed-b")
         self.assertEqual(len(context["manga_owned_editions"]), 2)
+        manga.refresh_from_db()
+        self.assertEqual(manga.physical_owned_count, 2)
+        self.assertEqual(manga.physical_total_count, 2)
+        self.assertEqual(context["physical_state"], "complete")
+
+    def test_comic_issue_ownership_rolls_up_to_volume_status(self):
+        self.user.comic_physical_enabled = True
+        self.user.save(update_fields=["comic_physical_enabled"])
+        comic_item = Item.objects.create(
+            media_id="30861",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            library_media_type=MediaTypes.COMIC.value,
+            title="Daredevil Omnibus",
+            image="https://example.com/comic.jpg",
+        )
+        comic = Comic.objects.create(
+            item=comic_item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+            physical_owned_count=0,
+            physical_total_count=2,
+        )
+        issue1_item = Item.objects.create(
+            media_id="190635",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC_ISSUE.value,
+            library_media_type=MediaTypes.COMIC_ISSUE.value,
+            title="Daredevil Omnibus #1: Volume One",
+            image="https://example.com/issue1.jpg",
+        )
+        issue1 = ComicIssue.objects.create(
+            item=issue1_item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+        )
+        base = {
+            "media_id": "30861",
+            "source": Sources.COMICVINE.value,
+            "media_title": "Daredevil Omnibus",
+            "media_image": "https://example.com/comic.jpg",
+            "issue_number": "1",
+            "title": "Volume One",
+            "image": "https://example.com/issue1.jpg",
+            "issue_media_id": "190635",
+        }
+        response = self.client.post(
+            reverse("toggle_comic_issue_ownership") + "?next=/",
+            {**base, "physical_owned": "1"},
+        )
+        self.assertEqual(response.status_code, 302)
+        comic.refresh_from_db()
+        issue1.refresh_from_db()
+        self.assertTrue(issue1.physical_owned)
+        self.assertEqual(comic.physical_owned_count, 1)
+        self.assertFalse(comic.physical_owned)
+        self.assertTrue(
+            ComicIssueOwnership.objects.filter(
+                user=self.user,
+                comic_item=comic_item,
+                issue_media_id="190635",
+                physical_owned=True,
+            ).exists()
+        )
+        response = self.client.post(
+            reverse("toggle_comic_issue_ownership") + "?next=/",
+            {
+                **base,
+                "issue_media_id": "294025",
+                "issue_number": "2",
+                "title": "Volume Two",
+                "image": "https://example.com/issue2.jpg",
+                "physical_owned": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        comic.refresh_from_db()
+        self.assertEqual(comic.physical_owned_count, 2)
+        self.assertTrue(comic.physical_owned)
 
     def test_manga_volume_toggle_and_image_override(self):
         response = self.client.post(

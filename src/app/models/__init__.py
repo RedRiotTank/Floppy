@@ -2,6 +2,7 @@
 # resolve app.models.providers, from when app/models.py was a single module.
 from app import providers  # noqa: F401
 from app.models.application_settings import ApplicationSettings
+from app.models.comic_issue_ownership import ComicIssueOwnership
 from app.models.choices import (
     USER_HELD_STATUSES,
     GameCategoryChoices,
@@ -159,6 +160,7 @@ __all__ = [
     "CollectionFieldType",
     "Comic",
     "ComicIssue",
+    "ComicIssueOwnership",
     "ConsumptionBatchItem",
     "CreditRoleType",
     "DeletedEntry",

@@ -413,7 +413,25 @@ def _corner_chips(ctx, media_type):
             "title": _("Endless game"),
         })
     user = ctx.get("user")
-    if (
+    if media and not ctx.get("public_view") and media_type in {
+        MediaTypes.COMIC.value,
+        MediaTypes.MANGA.value,
+    }:
+        owned_count = int(_safe(media, "physical_owned_count") or 0)
+        total_count = int(_safe(media, "physical_total_count") or 0)
+        if owned_count > 0:
+            complete = total_count > 0 and owned_count >= total_count
+            chips.append({
+                "kind": "physical",
+                "position": "bottom-right",
+                "text": _("Completed") if complete else _("In progress"),
+                "color": "#6ee7b7" if complete else "#fbbf24",
+                "title": _("On shelf %(owned)s/%(total)s")
+                % {"owned": owned_count, "total": total_count}
+                if total_count
+                else _("Owned physically"),
+            })
+    elif (
         media
         and _safe(media, "physical_owned")
         and media_type != MediaTypes.MANGA.value

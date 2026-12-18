@@ -1,0 +1,31 @@
+{% load i18n %}
+{% load user_tags %}
+{% if not public_view|default:False and user|physical_tracking_enabled:"comic" %}
+  <form method="post"
+        action="{% url 'toggle_comic_issue_ownership' %}?next={{ request.get_full_path|urlencode }}"
+        class="m-0">
+    {% csrf_token %}
+    <input type="hidden" name="media_id" value="{{ media.media_id }}">
+    <input type="hidden" name="source" value="{{ media.source }}">
+    <input type="hidden" name="media_title" value="{{ media.title }}">
+    <input type="hidden" name="media_image" value="{{ media.image }}">
+    <input type="hidden" name="issue_media_id" value="{{ episode.media_id }}">
+    <input type="hidden" name="issue_number" value="{{ episode.issue_number }}">
+    <input type="hidden" name="title" value="{{ episode.title }}">
+    <input type="hidden" name="image" value="{{ episode.image }}">
+    <input type="hidden" name="physical_owned" value="0">
+    <label class="flex cursor-pointer items-center justify-between gap-2">
+      <span class="text-xs font-medium text-[var(--color-text-secondary)]">{% translate "On shelf" %}</span>
+      <span class="relative inline-flex items-center">
+        <input class="peer sr-only"
+               type="checkbox"
+               name="physical_owned"
+               value="1"
+               {% if episode.physical_owned %}checked{% endif %}
+               onchange="this.form.submit()"
+               aria-label="{% translate 'Owned physically' %}">
+        <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
+      </span>
+    </label>
+  </form>
+{% endif %}

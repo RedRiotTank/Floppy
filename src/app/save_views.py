@@ -19,7 +19,13 @@ from django.utils import timezone
 from django.utils.translation import gettext, pgettext
 from django.views.decorators.http import require_GET, require_POST
 
-from app import cache_utils, fork_services_episode, helpers, history_cache
+from app import (
+    cache_utils,
+    fork_services_episode,
+    helpers,
+    history_cache,
+    physical_ownership,
+)
 from app.activity_builders import _build_detail_activity_state
 from app.card_events import card_update_event
 from app.discover import tab_cache as discover_tab_cache
@@ -609,6 +615,10 @@ def media_save(request):
                         "user": request.user,
                         "public_view": False,
                         "physical_ownership_slot_oob": True,
+                        **physical_ownership.series_ownership_context(
+                            media_type,
+                            media,
+                        ),
                     },
                     request=request,
                 )

@@ -921,6 +921,8 @@ class Manga(Media):
     """Model for manga."""
 
     tracker = FieldTracker()
+    physical_owned_count = models.PositiveIntegerField(default=0)
+    physical_total_count = models.PositiveIntegerField(default=0)
 
     reading_time = models.PositiveIntegerField(
         default=0,
@@ -1393,6 +1395,8 @@ class Comic(Media):
     """Model for comics."""
 
     tracker = FieldTracker()
+    physical_owned_count = models.PositiveIntegerField(default=0)
+    physical_total_count = models.PositiveIntegerField(default=0)
 
     reading_time = models.PositiveIntegerField(
         default=0,

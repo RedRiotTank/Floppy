@@ -27,6 +27,7 @@ from app import (
     helpers,
     manga_volumes,
     metadata_utils,
+    physical_ownership,
     podcast_views,
     statistics_cache,
 )
@@ -71,6 +72,7 @@ from app.models import (
     BackfillReconcileState,
     BasicMedia,
     ComicIssue,
+    ComicIssueOwnership,
     CreditRoleType,
     HardcoverEditionPreference,
     Item,
@@ -126,8 +128,8 @@ def _detail_refetch_allowed(reason, source, media_type, media_id):
     )
 
 
-def _enrich_comic_issues(issues, user, source):
-    """Attach user tracking history to each issue dict from the volume issues list."""
+def _enrich_comic_issues(issues, user, source, comic_item=None):
+    """Attach user tracking history and ownership to each volume issue."""
     if not issues:
         return issues
 
@@ -140,6 +142,7 @@ def _enrich_comic_issues(issues, user, source):
     item_by_media_id = {item.media_id: item for item in items_qs}
 
     history_by_media_id = {}
+    ownership_by_media_id = {}
     if user is not None and user.is_authenticated:
         tracked = ComicIssue.objects.filter(
             user=user,
@@ -147,6 +150,14 @@ def _enrich_comic_issues(issues, user, source):
         ).select_related("item")
         for entry in tracked:
             history_by_media_id.setdefault(entry.item.media_id, []).append(entry)
+        if comic_item is not None:
+            ownership_by_media_id = dict(
+                ComicIssueOwnership.objects.filter(
+                    user=user,
+                    comic_item=comic_item,
+                    issue_media_id__in=issue_ids,
+                ).values_list("issue_media_id", "physical_owned")
+            )
 
     enriched = []
     for issue in issues:
@@ -154,6 +165,13 @@ def _enrich_comic_issues(issues, user, source):
         media_id = str(entry["media_id"])
         entry["history"] = history_by_media_id.get(media_id, [])
         entry["item"] = item_by_media_id.get(media_id)
+        tracked_owned = any(
+            bool(getattr(history_entry, "physical_owned", False))
+            for history_entry in entry["history"]
+        )
+        entry["physical_owned"] = bool(
+            ownership_by_media_id.get(media_id)
+        ) or tracked_owned
         enriched.append(entry)
     return enriched
 
@@ -467,10 +485,45 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
             volume["custom_image"] = custom_image
             volume["image"] = custom_image or base_image
             volume["owned"] = number in owned_numbers
+    if selected_edition:
+        total_volumes = len(selected_edition.get("volumes") or [])
+        owned_volumes = selected_edition.get("owned_count", 0)
+        if not owned_volumes:
+            # Saved ownership rows may carry an older edition id after a
+            # provider regroup; still reflect them as partial progress.
+            all_owned_volumes = sum(
+                len(numbers) for numbers in owned_numbers_by_edition.values()
+            )
+            owned_volumes = min(all_owned_volumes, total_volumes)
+        if current_instance is not None:
+            physical_state = physical_ownership.update_series_ownership(
+                current_instance,
+                owned_volumes,
+                total_volumes,
+            )
+        else:
+            physical_state = physical_ownership.ownership_state(
+                owned_volumes,
+                total_volumes,
+            )
+    else:
+        owned_volumes = int(
+            getattr(current_instance, "physical_owned_count", 0) or 0
+        )
+        total_volumes = int(
+            getattr(current_instance, "physical_total_count", 0) or 0
+        )
+        physical_state = physical_ownership.ownership_state(
+            owned_volumes,
+            total_volumes,
+        )
     return {
         "manga_volume_editions": volume_editions,
         "manga_owned_editions": owned_editions,
         "manga_selected_edition": selected_edition,
+        "physical_owned_count": owned_volumes,
+        "physical_total_count": total_volumes,
+        "physical_state": physical_state,
     }
 
 
@@ -1078,6 +1131,7 @@ def media_details(
                 raw_issues,
                 request.user,
                 media_metadata["source"],
+                comic_item=detail_item,
             )
 
     if (
@@ -2241,6 +2295,56 @@ def media_details(
             current_instance,
             media_metadata,
         )
+    physical_ownership_context = {}
+    if media_type == MediaTypes.MANGA.value:
+        if manga_volume_context:
+            physical_ownership_context = {
+                key: manga_volume_context[key]
+                for key in (
+                    "physical_owned_count",
+                    "physical_total_count",
+                    "physical_state",
+                )
+                if key in manga_volume_context
+            }
+        if not physical_ownership_context:
+            physical_ownership_context = physical_ownership.series_ownership_context(
+                media_type,
+                current_instance,
+            )
+    elif media_type == MediaTypes.COMIC.value:
+        issues = (
+            media_metadata.get("episodes")
+            if isinstance(media_metadata, dict)
+            else None
+        ) or []
+        total_volumes = len(issues)
+        owned_volumes = sum(
+            1 for issue in issues if issue.get("physical_owned")
+        )
+        if (
+            total_volumes > 0
+            and current_instance is not None
+            and not public_view
+            and request.user.is_authenticated
+        ):
+            physical_state = physical_ownership.update_series_ownership(
+                current_instance,
+                owned_volumes,
+                total_volumes,
+            )
+            physical_ownership_context = {
+                "physical_owned_count": owned_volumes,
+                "physical_total_count": total_volumes,
+                "physical_state": physical_state,
+            }
+        else:
+            physical_ownership_context = physical_ownership.series_ownership_context(
+                media_type,
+                current_instance,
+                owned_volumes if total_volumes > 0 else 0,
+                total_volumes,
+            )
     context = {
         "user": request.user,
         "media": media_metadata,
@@ -2384,6 +2488,7 @@ def media_details(
         "detail_persistence_deferred": detail_persistence_deferred,
         "detail_return_url": detail_return_url,
         **manga_volume_context,
+        **physical_ownership_context,
         "detail_secondary_fragment_url": detail_secondary_fragment_url,
         "defer_detail_secondary": defer_detail_secondary,
         "detail_secondary_skeleton_desktop": detail_skeleton_heights["desktop"],

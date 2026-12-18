@@ -32,13 +32,18 @@ query ($idMal: Int) {
       id
       site
     }
+    title {
+      romaji
+      english
+      native
+    }
   }
 }
 """
 
 
 def _cache_key(media_type, mal_id):
-    return f"anilist_public_media_v1_{media_type}_{mal_id}"
+    return f"anilist_public_media_v2_{media_type}_{mal_id}"
 
 
 def peek_public_media(media_type, mal_id):
@@ -95,10 +100,21 @@ def public_media(media_type, mal_id):
         if isinstance(cover, dict)
         else None
     )
+    title_data = media.get("title") or {}
+    titles = (
+        [
+            title_data.get(key)
+            for key in ("english", "romaji", "native")
+            if isinstance(title_data, dict) and title_data.get(key)
+        ]
+        if isinstance(title_data, dict)
+        else []
+    )
     data = {
         "banner": media.get("bannerImage") or None,
         "cover": cover_url or None,
         "video": video,
+        "titles": titles,
     }
     cache.set(cache_key, {"media": data}, MEDIA_CACHE_TIMEOUT)
     return data

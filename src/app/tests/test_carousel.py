@@ -788,8 +788,11 @@ class PublicGalleryCarouselTests(TestCase):
             carousel.confirmed_empty(MediaTypes.ANIME.value, Sources.MAL.value, "999")
         )
 
+    @patch("app.providers.kitsu.manga_wide_cover", return_value="https://media.kitsu.app/wide.jpg")
     @patch("app.providers.anilist.public_media")
-    def test_manga_gallery_includes_anilist_art_and_saved_volume_covers(self, mock_anilist):
+    def test_manga_gallery_uses_wide_art_and_not_saved_volume_covers(
+        self, mock_anilist, _mock_kitsu
+    ):
         from app.models import Manga, MangaVolume
 
         item = Item.objects.create(
@@ -811,6 +814,7 @@ class PublicGalleryCarouselTests(TestCase):
             "banner": "https://s4.anilist.co/banner.jpg",
             "cover": "https://s4.anilist.co/cover.jpg",
             "video": None,
+            "titles": ["Berserk"],
         }
 
         result = carousel.resolve_carousel_media(
@@ -818,9 +822,10 @@ class PublicGalleryCarouselTests(TestCase):
         )
 
         urls = [photo["url"] for photo in result["photos"]]
+        self.assertEqual(result["overview"]["url"], "https://media.kitsu.app/wide.jpg")
+        self.assertIn("https://s4.anilist.co/banner.jpg", urls)
         self.assertIn("https://s4.anilist.co/cover.jpg", urls)
-        self.assertIn("https://covers.openlibrary.org/vol1.jpg", urls)
-        self.assertEqual(result["overview"]["url"], "https://s4.anilist.co/banner.jpg")
+        self.assertNotIn("https://covers.openlibrary.org/vol1.jpg", urls)
 
     @patch("app.providers.comicvine.comic")
     def test_comicvine_volume_builds_cover_gallery(self, mock_comic):

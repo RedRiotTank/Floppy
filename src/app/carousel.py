@@ -31,7 +31,7 @@ _PUBLIC_CAROUSEL_TTL_ABSENT = 60 * 60 * 24
 
 
 def _public_carousel_cache_key(source, media_type, media_id):
-    return f"public_carousel_v1_{source}_{media_type}_{media_id}"
+    return f"public_carousel_v2_{source}_{media_type}_{media_id}"
 
 
 def _peek_public_carousel(source, media_type, media_id):
@@ -364,7 +364,7 @@ def _resolve_anime_tmdb_carousel(media_id):
 
 
 def _resolve_anilist_carousel(media_type, media_id):
-    """Build a gallery from AniList public artwork and local manga volumes."""
+    """Build a gallery from AniList public artwork and Kitsu wide manga art."""
     from app.providers import anilist
 
     data = anilist.public_media(media_type, media_id)
@@ -373,16 +373,68 @@ def _resolve_anilist_carousel(media_type, media_id):
 
     overview = None
     hero = None
+    primary_wide_url = None
+    extra_wide_url = None
     banner_url = None
     if data.get("banner"):
         banner_url = rewrite_image_url(data["banner"])
-        overview = {"url": banner_url, "thumb_url": banner_url}
-        hero = {"url": banner_url, "logo_url": None}
+
+    if media_type == MediaTypes.MANGA.value:
+        from app.providers import kitsu
+
+        titles = list(data.get("titles") or [])
+        if not titles:
+            from app.models import Item
+
+            local_title = (
+                Item.objects.filter(
+                    media_id=str(media_id),
+                    source=Sources.MAL.value,
+                    media_type=MediaTypes.MANGA.value,
+                )
+                .values_list("title", flat=True)
+                .first()
+            )
+            if local_title:
+                titles = [local_title]
+        try:
+            kitsu_wide = kitsu.manga_wide_cover(titles)
+        except Exception:
+            logger.warning(
+                "Kitsu wide manga cover lookup failed for %s",
+                media_id,
+                exc_info=True,
+            )
+            kitsu_wide = None
+        if kitsu_wide:
+            primary_wide_url = rewrite_image_url(kitsu_wide)
+        if banner_url:
+            if primary_wide_url:
+                extra_wide_url = banner_url
+            else:
+                primary_wide_url = banner_url
+    elif banner_url:
+        primary_wide_url = banner_url
+
+    if primary_wide_url:
+        overview = {"url": primary_wide_url, "thumb_url": primary_wide_url}
+        hero = {"url": primary_wide_url, "logo_url": None}
 
     photos = []
     seen = set()
-    if banner_url:
-        seen.add(banner_url)
+    if primary_wide_url:
+        seen.add(primary_wide_url)
+    if extra_wide_url and extra_wide_url not in seen:
+        photos.append(
+            {
+                "url": extra_wide_url,
+                "thumb_url": extra_wide_url,
+                "width": 1600,
+                "height": 900,
+            }
+        )
+        seen.add(extra_wide_url)
+
     cover_url = data.get("cover")
     if cover_url:
         cover_url = rewrite_image_url(cover_url)
@@ -396,36 +448,6 @@ def _resolve_anilist_carousel(media_type, media_id):
                 }
             )
             seen.add(cover_url)
-
-    if media_type == MediaTypes.MANGA.value:
-        from app.models import MangaVolume
-
-        rows = (
-            MangaVolume.objects.filter(
-                manga__item__media_id=str(media_id),
-                manga__item__source=Sources.MAL.value,
-            )
-            .values_list("image_override", "image")
-            .order_by("number")
-        )
-        for image_override, image in rows:
-            raw_url = image_override or image
-            if not raw_url or raw_url == settings.IMG_NONE:
-                continue
-            url = rewrite_image_url(raw_url)
-            if url in seen:
-                continue
-            photos.append(
-                {
-                    "url": url,
-                    "thumb_url": url,
-                    "width": 400,
-                    "height": 600,
-                }
-            )
-            seen.add(url)
-            if len(photos) >= 24:
-                break
 
     video = data.get("video")
     if not overview and not photos and not video:

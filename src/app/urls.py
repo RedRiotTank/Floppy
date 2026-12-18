@@ -2,6 +2,7 @@ from django.urls import path, register_converter
 
 from app import (
     checkin_views,
+    comic_volume_views,
     converters,
     cover_views,
     episode_order_views,
@@ -285,6 +286,11 @@ urlpatterns = [
         "manga/volume/image",
         manga_volume_views.update_manga_volume_image,
         name="update_manga_volume_image",
+    ),
+    path(
+        "comics/issue/ownership",
+        comic_volume_views.toggle_comic_issue_ownership,
+        name="toggle_comic_issue_ownership",
     ),
     path("media_delete", views.media_delete, name="media_delete"),
     path("media_rewatch", views.media_rewatch, name="media_rewatch"),

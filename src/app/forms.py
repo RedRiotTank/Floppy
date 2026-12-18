@@ -595,7 +595,7 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
         if user is None and getattr(self.instance, "user_id", None):
             user = self.instance.user
         if "physical_owned" in self.fields and (
-            media_type == MediaTypes.MANGA.value
+            media_type in {MediaTypes.MANGA.value, MediaTypes.COMIC.value}
             or (
                 user is not None
                 and media_type

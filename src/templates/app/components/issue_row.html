@@ -17,6 +17,9 @@
       {% if episode.issue_number %}
         <span class="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-semibold text-white shadow-md">#{{ episode.issue_number }}</span>
       {% endif %}
+      {% if episode.physical_owned %}
+        <span class="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center rounded-md bg-emerald-600/90 px-2 py-1 text-[11px] font-medium text-white shadow-md">{% translate "On shelf" %}</span>
+      {% endif %}
       {% if episode.history %}
         <div class="absolute top-2 left-2 z-10 bg-emerald-600/90 rounded-full p-1" title="{% translate "Read" %}">
           {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
@@ -41,6 +44,9 @@
             {% include "app/components/detail_row_actions.html" with episode=episode action_media_type=MediaTypes.COMIC_ISSUE.value track_button_variant="media" track_button_title=_("Track Issue") history_item=episode detail_return_url=detail_return_url request=request csrf_token=csrf_token TRACK_TIME=TRACK_TIME user=user media_type=media_type MediaTypes=MediaTypes only %}
           {% endif %}
         </div>
+        <div class="px-4 pb-2">
+          {% include "app/components/comic_issue_ownership_toggle.html" %}
+        </div>
       </div>
     </div>
   </div>
@@ -61,6 +67,9 @@
       {% if episode.cover_date %}{{ episode.cover_date }}{% endif %}{% if episode.history %} {% translate "· Read" %}{% endif %}
     </p>
     {% if ep_detail_url %}</a>{% endif %}
+  </div>
+  <div class="shrink-0">
+    {% include "app/components/comic_issue_ownership_toggle.html" %}
   </div>
   {% if episode.history %}
     <span class="shrink-0 text-emerald-400" title="{% translate "Read" %}">{% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}</span>

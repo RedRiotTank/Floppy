@@ -1,33 +1,70 @@
 {% load i18n user_tags %}
-{% if current_instance and not public_view|default:False and user|physical_tracking_enabled:media_type %}
-  <div id="detail-physical-ownership"
-       {% if physical_ownership_slot_oob %}hx-swap-oob="outerHTML"{% endif %}
-       class="mb-6 rounded-lg bg-[var(--color-surface)] p-4">
-    <div class="flex items-center justify-between gap-4">
-      <div class="flex min-w-0 items-center gap-2">
-        {% include "app/icons/cube.svg" with classes="w-4 h-4 shrink-0 text-emerald-400" %}
-        <div class="min-w-0">
-          <p class="text-sm font-medium text-[var(--color-text)]">{% translate "Owned physically" %}</p>
-          <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">{% translate "On shelf" %}</p>
+{% if current_instance and not public_view|default:False %}
+  {% if media_type == "comic" or media_type == "manga" %}
+    {% if physical_total_count or physical_owned_count %}
+      <div id="detail-physical-ownership"
+           {% if physical_ownership_slot_oob %}hx-swap-oob="outerHTML"{% endif %}
+           class="mb-6 rounded-lg bg-[var(--color-surface)] p-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex min-w-0 items-center gap-2">
+            {% include "app/icons/cube.svg" with classes="w-4 h-4 shrink-0 text-emerald-400" %}
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-[var(--color-text)]">{% translate "Owned physically" %}</p>
+              <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                {% if physical_total_count %}
+                  {{ physical_owned_count }} / {{ physical_total_count }} {% translate "on shelf" %}
+                {% else %}
+                  {{ physical_owned_count }} {% translate "on shelf" %}
+                {% endif %}
+              </p>
+            </div>
+          </div>
+          {% if physical_state == "complete" %}
+            <span class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
+              {% translate "Completed" %}
+            </span>
+          {% elif physical_state == "partial" %}
+            <span class="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300">
+              {% translate "In progress" %}
+            </span>
+          {% else %}
+            <span class="inline-flex shrink-0 items-center rounded-full bg-[var(--color-surface-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-muted)]">
+              {% translate "Not owned" %}
+            </span>
+          {% endif %}
         </div>
       </div>
-      <form method="post"
-            action="{% url 'update_physical_ownership' media_type current_instance.id %}?next={{ request.get_full_path|urlencode }}"
-            class="m-0 shrink-0">
-        {% csrf_token %}
-        <input type="hidden" name="physical_owned" value="0">
-        <label class="relative inline-flex cursor-pointer items-center">
-          <span class="sr-only">{% translate "Owned physically" %}</span>
-          <input id="physical-owned-toggle"
-                 class="peer sr-only"
-                 type="checkbox"
-                 name="physical_owned"
-                 value="1"
-                 {% if current_instance.physical_owned %}checked{% endif %}
-                 onchange="this.form.submit()">
-          <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
-        </label>
-      </form>
+    {% endif %}
+  {% elif user|physical_tracking_enabled:media_type %}
+    <div id="detail-physical-ownership"
+         {% if physical_ownership_slot_oob %}hx-swap-oob="outerHTML"{% endif %}
+         class="mb-6 rounded-lg bg-[var(--color-surface)] p-4">
+      <div class="flex items-center justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-2">
+          {% include "app/icons/cube.svg" with classes="w-4 h-4 shrink-0 text-emerald-400" %}
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-[var(--color-text)]">{% translate "Owned physically" %}</p>
+            <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">{% translate "On shelf" %}</p>
+          </div>
+        </div>
+        <form method="post"
+              action="{% url 'update_physical_ownership' media_type current_instance.id %}?next={{ request.get_full_path|urlencode }}"
+              class="m-0 shrink-0">
+          {% csrf_token %}
+          <input type="hidden" name="physical_owned" value="0">
+          <label class="relative inline-flex cursor-pointer items-center">
+            <span class="sr-only">{% translate "Owned physically" %}</span>
+            <input id="physical-owned-toggle"
+                   class="peer sr-only"
+                   type="checkbox"
+                   name="physical_owned"
+                   value="1"
+                   {% if current_instance.physical_owned %}checked{% endif %}
+                   onchange="this.form.submit()">
+            <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
+          </label>
+        </form>
+      </div>
     </div>
-  </div>
+  {% endif %}
 {% endif %}

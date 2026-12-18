@@ -2120,6 +2120,8 @@ class User(AbstractUser):
         """
         if media_type == MediaTypes.MANGA.value:
             return False
+        if media_type == MediaTypes.COMIC_ISSUE.value:
+            media_type = MediaTypes.COMIC.value
         return bool(getattr(self, f"{media_type}_physical_enabled", False))
 
     def get_enabled_media_types(self):
