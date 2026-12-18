@@ -51,5 +51,6 @@ def series_ownership_context(media_type, instance, owned_count=0, total_count=0)
     return {
         "physical_owned_count": owned,
         "physical_total_count": total,
+        "physical_missing_count": max(total - owned, 0),
         "physical_state": ownership_state(owned, total),
     }

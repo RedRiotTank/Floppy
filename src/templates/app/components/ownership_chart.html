@@ -1,0 +1,35 @@
+{% load i18n %}
+{% if total_count %}
+  {% widthratio owned_count total_count 100 as owned_percent %}
+  <div class="flex min-w-0 flex-1 items-center gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+    <div class="relative h-20 w-20 shrink-0"
+         role="img"
+         aria-label="{% blocktranslate trimmed with owned=owned_count total=total_count %}Physical collection: {{ owned }} of {{ total }} owned{% endblocktranslate %}">
+      <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90">
+        <circle cx="18" cy="18" r="15.9155" fill="none" stroke="var(--color-surface-strong)" stroke-width="4"></circle>
+        {% if owned_count %}
+          <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#34d399" stroke-width="4" pathLength="100" stroke-dasharray="{{ owned_percent }} 100"></circle>
+        {% endif %}
+      </svg>
+      <div class="absolute inset-0 flex items-center justify-center">
+        <span class="text-sm font-bold text-[var(--color-text)]">{{ owned_percent }}%</span>
+      </div>
+    </div>
+    <div class="min-w-0">
+      <p class="text-sm font-semibold text-[var(--color-text)]">{% translate "Physical collection" %}</p>
+      <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">
+        {% blocktranslate trimmed with owned=owned_count total=total_count %}{{ owned }} of {{ total }} owned{% endblocktranslate %}
+      </p>
+      <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+          {% translate "Owned" %}: {{ owned_count }}
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-full bg-[var(--color-surface-strong)] ring-1 ring-[var(--color-border)]"></span>
+          {% translate "Missing" %}: {{ missing_count }}
+        </span>
+      </div>
+    </div>
+  </div>
+{% endif %}

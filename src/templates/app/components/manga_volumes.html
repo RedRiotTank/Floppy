@@ -66,10 +66,30 @@
       {% endif %}
     </div>
 
-    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-      {% for volume in manga_selected_edition.volumes %}
-        {% include "app/components/volume_card.html" with volume_kind="manga" volume=volume media=media manga_selected_edition=manga_selected_edition user=user request=request %}
-      {% endfor %}
+    <div x-data="{ ownershipFilter: 'all' }" class="space-y-4">
+      <div class="flex flex-col gap-3 md:flex-row md:items-center">
+        {% include "app/components/ownership_chart.html" with owned_count=manga_selected_edition.owned_count total_count=manga_selected_edition.volume_count missing_count=manga_selected_edition.missing_count %}
+        <div class="flex items-center justify-start md:justify-end">
+          {% include "app/components/ownership_filter.html" %}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+        {% for volume in manga_selected_edition.volumes %}
+          {% include "app/components/volume_card.html" with volume_kind="manga" volume=volume media=media manga_selected_edition=manga_selected_edition user=user request=request %}
+        {% endfor %}
+      </div>
+
+      {% if not manga_selected_edition.owned_count %}
+        <p x-cloak x-show="ownershipFilter === 'owned'" class="rounded-lg border border-dashed border-[var(--color-border)] p-4 text-center text-sm text-[var(--color-text-muted)]">
+          {% translate "No owned volumes in this edition yet." %}
+        </p>
+      {% endif %}
+      {% if not manga_selected_edition.missing_count %}
+        <p x-cloak x-show="ownershipFilter === 'missing'" class="rounded-lg border border-dashed border-[var(--color-border)] p-4 text-center text-sm text-[var(--color-text-muted)]">
+          {% translate "You own every volume in this edition." %}
+        </p>
+      {% endif %}
     </div>
 
   </section>

@@ -519,12 +519,16 @@ def _get_manga_volume_context(request, current_instance, media_metadata):
             owned_volumes,
             total_volumes,
         )
+    if selected_edition:
+        selected_edition["volume_count"] = total_volumes
+        selected_edition["missing_count"] = max(total_volumes - owned_volumes, 0)
     return {
         "manga_volume_editions": volume_editions,
         "manga_owned_editions": owned_editions,
         "manga_selected_edition": selected_edition,
         "physical_owned_count": owned_volumes,
         "physical_total_count": total_volumes,
+        "physical_missing_count": max(total_volumes - owned_volumes, 0),
         "physical_state": physical_state,
     }
 
@@ -2305,6 +2309,7 @@ def media_details(
                 for key in (
                     "physical_owned_count",
                     "physical_total_count",
+                    "physical_missing_count",
                     "physical_state",
                 )
                 if key in manga_volume_context
@@ -2338,6 +2343,7 @@ def media_details(
             physical_ownership_context = {
                 "physical_owned_count": owned_volumes,
                 "physical_total_count": total_volumes,
+                "physical_missing_count": max(total_volumes - owned_volumes, 0),
                 "physical_state": physical_state,
             }
         else:

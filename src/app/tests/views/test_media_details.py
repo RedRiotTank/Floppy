@@ -952,6 +952,9 @@ class MediaDetailsViewTests(TestCase):
         self.assertContains(response, "grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4")
         self.assertContains(response, "aspect-2/3")
         self.assertContains(response, "On shelf")
+        self.assertContains(response, "Physical collection")
+        self.assertContains(response, "ownershipFilter")
+        self.assertContains(response, "Filter by physical ownership")
         self.assertContains(response, reverse("toggle_comic_issue_ownership"))
         for issue_media_id in ("114214", "114215"):
             self.assertNotContains(

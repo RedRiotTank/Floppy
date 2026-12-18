@@ -1,0 +1,29 @@
+{% load i18n %}
+<div class="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-1 text-xs"
+     role="tablist"
+     aria-label="{% translate 'Filter by physical ownership' %}">
+  <button type="button"
+          role="tab"
+          @click="ownershipFilter = 'all'"
+          :aria-selected="ownershipFilter === 'all'"
+          :class="ownershipFilter === 'all' ? 'bg-indigo-600 text-white' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
+          class="rounded-md px-3 py-1.5 font-medium transition-colors cursor-pointer">
+    {% translate "All" %}
+  </button>
+  <button type="button"
+          role="tab"
+          @click="ownershipFilter = 'owned'"
+          :aria-selected="ownershipFilter === 'owned'"
+          :class="ownershipFilter === 'owned' ? 'bg-indigo-600 text-white' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
+          class="rounded-md px-3 py-1.5 font-medium transition-colors cursor-pointer">
+    {% translate "Owned" %}
+  </button>
+  <button type="button"
+          role="tab"
+          @click="ownershipFilter = 'missing'"
+          :aria-selected="ownershipFilter === 'missing'"
+          :class="ownershipFilter === 'missing' ? 'bg-indigo-600 text-white' : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]'"
+          class="rounded-md px-3 py-1.5 font-medium transition-colors cursor-pointer">
+    {% translate "Missing" %}
+  </button>
+</div>

@@ -98,6 +98,40 @@ class MediaCardModelTest(TestCase):
                     [],
                 )
 
+    def test_series_reading_chip_shows_reading_progress(self):
+        """Comic and manga cards show the reading status apart from ownership."""
+        for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
+            with self.subTest(media_type=media_type):
+                completed = SimpleNamespace(
+                    status=Status.COMPLETED.value,
+                    physical_owned_count=2,
+                    physical_total_count=2,
+                )
+                chips = _corner_chips(
+                    {"item": self.item, "media": completed, "user": self.user},
+                    media_type,
+                )
+                reading = next(
+                    chip for chip in chips
+                    if chip["kind"] == "text" and chip["position"] == "bottom-left"
+                )
+                self.assertEqual(reading["text"], "Fully read")
+
+                reading_media = SimpleNamespace(
+                    status=Status.IN_PROGRESS.value,
+                    physical_owned_count=1,
+                    physical_total_count=2,
+                )
+                chips = _corner_chips(
+                    {"item": self.item, "media": reading_media, "user": self.user},
+                    media_type,
+                )
+                reading = next(
+                    chip for chip in chips
+                    if chip["kind"] == "text" and chip["position"] == "bottom-left"
+                )
+                self.assertEqual(reading["text"], "Reading")
+
     def test_hover_actions(self):
         """The hover buttons track, list and link to history, and hide on public pages."""
         ctx = card_context({"user": self.user}, "library", {"item": self.item, "media": self.movie})

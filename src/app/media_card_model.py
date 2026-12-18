@@ -417,6 +417,23 @@ def _corner_chips(ctx, media_type):
         MediaTypes.COMIC.value,
         MediaTypes.MANGA.value,
     }:
+        status = _safe(media, "aggregated_status") or _safe(media, "status")
+        if status:
+            reading_label = str(app_tags.reading_status_readable(status, media_type))
+            progress_tail = _progress_text(ctx, media_type).lstrip("• ").strip()
+            chips.append({
+                "kind": "text",
+                "position": "bottom-left",
+                "text": reading_label,
+                "color": {
+                    Status.COMPLETED.value: "#6ee7b7",
+                    Status.IN_PROGRESS.value: "#a5b4fc",
+                    Status.PLANNING.value: "#7dd3fc",
+                    Status.PAUSED.value: "#fdba74",
+                    Status.DROPPED.value: "#fca5a5",
+                }.get(status, "#e4e4e7"),
+                "title": f"{reading_label} · {progress_tail}" if progress_tail else reading_label,
+            })
         owned_count = int(_safe(media, "physical_owned_count") or 0)
         total_count = int(_safe(media, "physical_total_count") or 0)
         if owned_count > 0:

@@ -315,6 +315,8 @@ class FloppyPortTests(TestCase):
             "label": "Edition A",
             "volumes": [volume],
             "owned_count": 1,
+            "volume_count": 1,
+            "missing_count": 0,
         }
         html = render_to_string(
             "app/components/manga_volumes.html",
@@ -337,6 +339,10 @@ class FloppyPortTests(TestCase):
         self.assertIn("On shelf", html)
         self.assertIn(reverse("toggle_manga_volume"), html)
         self.assertIn(reverse("update_manga_volume_image"), html)
+        self.assertIn("Physical collection", html)
+        self.assertIn("ownershipFilter", html)
+        self.assertIn("Filter by physical ownership", html)
+        self.assertIn("ownershipFilter === 'missing'", html)
         self.assertNotIn("track_manga_volume", html)
         self.assertNotIn("manga-volume-track-modal", html)
         self.assertNotIn("Track volume", html)

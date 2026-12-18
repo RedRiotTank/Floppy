@@ -525,23 +525,43 @@
                   {# Use fragment for podcasts to enable infinite scroll #}
                   {% include "app/components/podcast_episode_list.html" with episodes=paginated_episodes|default:media.episodes user=user show=podcast_show IMG_NONE=IMG_NONE TRACK_TIME=TRACK_TIME has_more=has_more|default:has_more_episodes|default:False next_page=next_page|default:2 show_id=show_id request=request csrf_token=csrf_token only %}
                 {% elif media_type == MediaTypes.COMIC.value %}
-                  <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4" id="episodes-batch">
-                    {% for episode in media.episodes %}
-                      {% include "app/components/volume_card.html" with volume_kind="comic" episode=episode media=media %}
-                    {% endfor %}
-                  </div>
-                  {% if episode_load_more %}
-                    <div class="detail-episode-load-more flex justify-center pt-2" data-episode-load-more>
-                      <a href="?{{ episode_load_more.querystring }}"
-                         hx-get="?{{ episode_load_more.querystring }}"
-                         hx-select="#episodes-batch > *"
-                         hx-target="closest [data-episode-load-more]"
-                         hx-swap="outerHTML"
-                         class="inline-flex items-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)]">
-                        {% blocktranslate trimmed with value_1=episode_load_more.label %}Show {{ value_1 }}{% endblocktranslate %}
-                      </a>
+                  <div x-data="{ ownershipFilter: 'all' }" class="space-y-4">
+                    {% if physical_total_count %}
+                      <div class="flex flex-col gap-3 md:flex-row md:items-center">
+                        {% include "app/components/ownership_chart.html" with owned_count=physical_owned_count total_count=physical_total_count missing_count=physical_missing_count %}
+                        <div class="flex items-center justify-start md:justify-end">
+                          {% include "app/components/ownership_filter.html" %}
+                        </div>
+                      </div>
+                    {% endif %}
+                    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4" id="episodes-batch">
+                      {% for episode in media.episodes %}
+                        {% include "app/components/volume_card.html" with volume_kind="comic" episode=episode media=media %}
+                      {% endfor %}
                     </div>
-                  {% endif %}
+                    {% if not physical_owned_count %}
+                      <p x-cloak x-show="ownershipFilter === 'owned'" class="rounded-lg border border-dashed border-[var(--color-border)] p-4 text-center text-sm text-[var(--color-text-muted)]">
+                        {% translate "No owned issues yet." %}
+                      </p>
+                    {% endif %}
+                    {% if not physical_missing_count %}
+                      <p x-cloak x-show="ownershipFilter === 'missing'" class="rounded-lg border border-dashed border-[var(--color-border)] p-4 text-center text-sm text-[var(--color-text-muted)]">
+                        {% translate "You own every issue in this volume." %}
+                      </p>
+                    {% endif %}
+                    {% if episode_load_more %}
+                      <div class="detail-episode-load-more flex justify-center pt-2" data-episode-load-more>
+                        <a href="?{{ episode_load_more.querystring }}"
+                           hx-get="?{{ episode_load_more.querystring }}"
+                           hx-select="#episodes-batch > *"
+                           hx-target="closest [data-episode-load-more]"
+                           hx-swap="outerHTML"
+                           class="inline-flex items-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)]">
+                          {% blocktranslate trimmed with value_1=episode_load_more.label %}Show {{ value_1 }}{% endblocktranslate %}
+                        </a>
+                      </div>
+                    {% endif %}
+                  </div>
                 {% else %}
                 {% detail_children_props as children_props %}
                 {% if children_props %}
