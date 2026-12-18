@@ -1,0 +1,197 @@
+{% load i18n %}
+{% load app_tags %}
+{% load user_tags %}
+<div class="flex flex-col overflow-hidden rounded-lg bg-[var(--color-surface)] shadow-lg"
+     {% if volume_kind == "manga" %}x-data="{ editingCover: false }"{% endif %}>
+  <div class="relative">
+    {% if volume_kind == "manga" %}
+      <button type="button"
+              @click="editingCover = true"
+              class="block w-full cursor-pointer"
+              aria-label="{% translate 'Change cover' %}">
+        <img alt="{% blocktranslate with number=volume.number %}Volume {{ number }}{% endblocktranslate %}"
+             class="aspect-2/3 w-full bg-[var(--color-surface-alt)] object-cover"
+             loading="lazy"
+             src="{{ volume.image|default:IMG_NONE|image_url }}"
+             onerror="this.src='{{ IMG_NONE }}'">
+      </button>
+    {% else %}
+      {% if ep_detail_url %}<a href="{{ ep_detail_url }}" class="block">{% endif %}
+      <img alt="{{ episode.title|default:episode.issue_number }}"
+           class="aspect-2/3 w-full bg-[var(--color-surface-alt)] object-cover"
+           loading="lazy"
+           src="{{ episode.image_large|default:episode.image|default:IMG_NONE|image_url }}"
+           onerror="this.src='{{ IMG_NONE }}'">
+      {% if ep_detail_url %}</a>{% endif %}
+    {% endif %}
+
+    {% if volume_kind == "manga" %}
+      <span class="pointer-events-none absolute top-2 left-2 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-semibold text-white shadow-md">#{{ volume.number }}</span>
+      {% if volume.owned %}
+        <span class="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-gray-900/90 px-2 py-1 text-xs font-medium text-emerald-300 shadow-md">
+          {% translate "On shelf" %}
+        </span>
+      {% endif %}
+      {% if volume.status == "Completed" %}
+        <div class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full bg-emerald-600/90 p-1" title="{% translate 'Completed' %}">
+          {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
+        </div>
+      {% endif %}
+    {% else %}
+      {% if episode.issue_number %}
+        <span class="pointer-events-none absolute top-2 left-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-semibold text-white shadow-md">#{{ episode.issue_number }}</span>
+      {% endif %}
+      {% if episode.physical_owned %}
+        <span class="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center rounded-md bg-gray-900/90 px-2 py-1 text-xs font-medium text-emerald-300 shadow-md">{% translate "On shelf" %}</span>
+      {% endif %}
+      {% if episode.history %}
+        <div class="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full bg-emerald-600/90 p-1" title="{% translate 'Read' %}">
+          {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
+        </div>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <div class="flex flex-1 flex-col p-3">
+    {% if volume_kind == "manga" %}
+      <div class="text-sm font-semibold text-[var(--color-text)]">
+        {% blocktranslate with number=volume.number %}Vol. {{ number }}{% endblocktranslate %}
+      </div>
+      <div class="mt-0.5 line-clamp-2 text-xs text-[var(--color-text-muted)]" title="{{ volume.title }}">{{ volume.title }}</div>
+      {% if volume.publisher %}
+        <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">{{ volume.publisher }}</div>
+      {% endif %}
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button"
+                hx-get="{% url 'track_manga_volume' %}?media_id={{ media.media_id|urlencode }}&amp;source={{ media.source|urlencode }}&amp;media_title={{ media.title|urlencode }}&amp;media_image={{ media.image|urlencode }}&amp;edition={{ manga_selected_edition.id|urlencode }}&amp;edition_label={{ manga_selected_edition.label|urlencode }}&amp;number={{ volume.number }}&amp;title={{ volume.title|urlencode }}&amp;image={{ volume.base_image|urlencode }}&amp;publisher={{ volume.publisher|urlencode }}&amp;isbn={{ volume.isbn|urlencode }}&amp;next={{ request.get_full_path|urlencode }}"
+                hx-target="#manga-volume-track-modal"
+                hx-swap="innerHTML"
+                onclick="window.dispatchEvent(new CustomEvent('manga-volume-track-open'))"
+                title="{% translate 'Track volume' %}"
+                aria-label="{% translate 'Track volume' %}"
+                class="p-2 rounded-full text-white transition duration-300 cursor-pointer {% if volume.tracked %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-500{% endif %}">
+          {% if volume.tracked %}
+            {% include "app/icons/eye.svg" with classes="w-4 h-4" %}
+          {% else %}
+            {% include "app/icons/eye-closed.svg" with classes="w-4 h-4" %}
+          {% endif %}
+        </button>
+        {% if volume.score is not None %}
+          <span class="inline-flex items-center gap-1 text-xs font-medium text-yellow-300" title="{% translate 'Rating' %}">
+            {% include "app/icons/star.svg" with classes="w-3.5 h-3.5 fill-current" %}
+            {{ volume.score|floatformat:"-1" }}
+          </span>
+        {% endif %}
+        {% if volume.status %}
+          <span class="text-[11px] font-medium text-[var(--color-text-muted)]">{{ volume.status }}</span>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="text-sm font-semibold text-[var(--color-text)]">
+        {% if ep_detail_url %}<a href="{{ ep_detail_url }}" class="hover:text-[var(--color-link)] transition-colors">{{ episode.title|default:_("Unknown") }}</a>{% else %}{{ episode.title|default:_("Unknown") }}{% endif %}
+      </div>
+      <div class="mt-0.5 text-xs text-[var(--color-text-muted)]">
+        {% if episode.issue_number %}Issue #{{ episode.issue_number }}{% endif %}{% if episode.issue_number and episode.cover_date %} · {% endif %}{{ episode.cover_date|default:"" }}
+      </div>
+      {% if not public_view|default:False and user.is_authenticated %}
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+          {% include "app/components/detail_row_actions.html" with episode=episode action_media_type=MediaTypes.COMIC_ISSUE.value track_button_variant="media" track_button_title=_("Track Issue") history_item=episode detail_return_url=detail_return_url request=request csrf_token=csrf_token TRACK_TIME=TRACK_TIME user=user media_type=media_type MediaTypes=MediaTypes only %}
+        </div>
+      {% endif %}
+    {% endif %}
+
+    <div class="mt-auto pt-3">
+      {% if volume_kind == "manga" %}
+        <form method="post"
+              action="{% url 'toggle_manga_volume' %}?next={{ request.get_full_path|urlencode }}"
+              class="m-0">
+          {% csrf_token %}
+          <input type="hidden" name="edition" value="{{ manga_selected_edition.id }}">
+          <input type="hidden" name="edition_label" value="{{ manga_selected_edition.label }}">
+          <input type="hidden" name="number" value="{{ volume.number }}">
+          <input type="hidden" name="title" value="{{ volume.title }}">
+          <input type="hidden" name="image" value="{{ volume.base_image }}">
+          <input type="hidden" name="publisher" value="{{ volume.publisher }}">
+          <input type="hidden" name="isbn" value="{{ volume.isbn }}">
+          <input type="hidden" name="media_id" value="{{ media.media_id }}">
+          <input type="hidden" name="source" value="{{ media.source }}">
+          <input type="hidden" name="media_title" value="{{ media.title }}">
+          <input type="hidden" name="media_image" value="{{ media.image }}">
+          <input type="hidden" name="physical_owned" value="0">
+          <label class="flex cursor-pointer items-center justify-between gap-2">
+            <span class="text-xs font-medium text-[var(--color-text-secondary)]">{% translate "On shelf" %}</span>
+            <span class="relative inline-flex items-center">
+              <input class="peer sr-only"
+                     type="checkbox"
+                     name="physical_owned"
+                     value="1"
+                     {% if volume.owned %}checked{% endif %}
+                     onchange="this.form.submit()">
+              <span class="block h-5 w-9 rounded-full bg-gray-600 after:absolute after:top-px after:left-0.5 after:h-4.5 after:w-4.5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:translate-x-full peer-checked:after:border-white"></span>
+            </span>
+          </label>
+        </form>
+      {% else %}
+        {% include "app/components/comic_issue_ownership_toggle.html" %}
+      {% endif %}
+    </div>
+
+    {% if volume_kind == "manga" %}
+      <template x-teleport="body">
+      <div x-show="editingCover"
+           x-cloak
+           @mousedown.self="editingCover = false"
+           @keydown.escape.window="editingCover = false"
+           class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 md:p-6">
+        <div class="w-96 max-w-[calc(100vw-2rem)] rounded-lg bg-[var(--color-surface)] p-5 shadow-lg"
+             @click.outside="editingCover = false">
+          <h3 class="mb-2 text-lg font-semibold text-[var(--color-text)]">{% translate "Change cover" %}</h3>
+          <form method="post"
+                action="{% url 'update_manga_volume_image' %}?next={{ request.get_full_path|urlencode }}"
+                class="space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="edition" value="{{ manga_selected_edition.id }}">
+            <input type="hidden" name="edition_label" value="{{ manga_selected_edition.label }}">
+            <input type="hidden" name="number" value="{{ volume.number }}">
+            <input type="hidden" name="title" value="{{ volume.title }}">
+            <input type="hidden" name="image" value="{{ volume.base_image }}">
+            <input type="hidden" name="publisher" value="{{ volume.publisher }}">
+            <input type="hidden" name="isbn" value="{{ volume.isbn }}">
+            <input type="hidden" name="media_id" value="{{ media.media_id }}">
+            <input type="hidden" name="source" value="{{ media.source }}">
+            <input type="hidden" name="media_title" value="{{ media.title }}">
+            <input type="hidden" name="media_image" value="{{ media.image }}">
+            <input type="url"
+                   name="image_url"
+                   value="{{ volume.custom_image }}"
+                   maxlength="500"
+                   required
+                   placeholder="https://..."
+                   class="w-full rounded-md border border-gray-600 bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+            <div class="flex justify-end gap-2">
+              <button type="button"
+                      @click="editingCover = false"
+                      class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+                {% translate "Cancel" %}
+              </button>
+              {% if volume.custom_image %}
+                <button type="submit"
+                        name="reset"
+                        value="1"
+                        formnovalidate
+                        class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer">
+                  {% translate "Use default" %}
+                </button>
+              {% endif %}
+              <button type="submit"
+                      class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer">
+                {% translate "Save" %}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+      </template>
+    {% endif %}
+  </div>
+</div>

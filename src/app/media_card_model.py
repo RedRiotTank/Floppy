@@ -423,7 +423,7 @@ def _corner_chips(ctx, media_type):
             complete = total_count > 0 and owned_count >= total_count
             chips.append({
                 "kind": "physical",
-                "position": "bottom-right",
+                "position": "top-right",
                 "text": _("Completed") if complete else _("In progress"),
                 "color": "#6ee7b7" if complete else "#fbbf24",
                 "title": _("On shelf %(owned)s/%(total)s")

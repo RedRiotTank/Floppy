@@ -136,7 +136,7 @@ function NextEpisodeChip({ chip, labels }) {
 const chipCorners = { 'top-left': 'top-2 left-2', 'top-right': 'top-2 right-2', 'bottom-left': 'bottom-2 left-2', 'bottom-right': 'bottom-2 right-2' };
 
 function CornerChip({ chip, labels }) {
-  if (chip.kind === 'text') {
+  if (chip.kind === 'text' || chip.kind === 'physical') {
     // An icon chip sits above the card's text and scrim (z-20); with no text it is the round badge.
     const badge = chip.icon && !chip.text;
     return <div className={`absolute ${chipCorners[chip.position] || chipCorners['top-right']} text-xs shadow-md${chip.icon ? ' z-20 flex items-center gap-1 pointer-events-none' : ''}${badge ? ' h-6 w-6 justify-center rounded-full bg-black/50' : ' bg-gray-900/90 px-2 py-1 rounded-md'}`}

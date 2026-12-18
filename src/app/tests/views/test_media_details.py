@@ -933,6 +933,8 @@ class MediaDetailsViewTests(TestCase):
             score=8,
         )
 
+        self.user.comic_physical_enabled = True
+        self.user.save(update_fields=["comic_physical_enabled"])
         response = self.client.get(
             reverse(
                 "media_details",
@@ -976,8 +978,10 @@ class MediaDetailsViewTests(TestCase):
             ),
         )
         self.assertContains(response, 'x-data="{ trackOpen: false }"', count=2)
-        self.assertContains(response, "data-detail-children-root")
-        self.assertContains(response, "data-detail-children-legacy")
+        self.assertContains(response, "grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4")
+        self.assertContains(response, "aspect-2/3")
+        self.assertContains(response, reverse("toggle_comic_issue_ownership"))
+        self.assertNotContains(response, "data-detail-children-root")
         self.assertContains(
             response,
             'class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"',

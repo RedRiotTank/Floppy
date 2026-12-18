@@ -49,6 +49,55 @@ class MediaCardModelTest(TestCase):
         self.assertEqual(model["statusChip"]["status"], Status.COMPLETED.value)
         self.assertIn("model-1", model["href"])
 
+
+    def test_series_physical_chip_is_top_right_and_coloured_by_progress(self):
+        """Comic and manga cards derive their physical chip from volume ownership."""
+        for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
+            with self.subTest(media_type=media_type):
+                partial = SimpleNamespace(
+                    physical_owned_count=1, physical_total_count=2,
+                )
+                chip = next(
+                    chip
+                    for chip in _corner_chips(
+                        {"item": self.item, "media": partial, "user": self.user},
+                        media_type,
+                    )
+                    if chip["kind"] == "physical"
+                )
+                self.assertEqual(chip["position"], "top-right")
+                self.assertEqual(chip["color"], "#fbbf24")
+                self.assertEqual(chip["text"], "In progress")
+
+                complete = SimpleNamespace(
+                    physical_owned_count=2, physical_total_count=2,
+                )
+                chip = next(
+                    chip
+                    for chip in _corner_chips(
+                        {"item": self.item, "media": complete, "user": self.user},
+                        media_type,
+                    )
+                    if chip["kind"] == "physical"
+                )
+                self.assertEqual(chip["color"], "#6ee7b7")
+                self.assertEqual(chip["text"], "Completed")
+
+                none = SimpleNamespace(
+                    physical_owned_count=0, physical_total_count=2,
+                )
+                self.assertEqual(
+                    [
+                        chip
+                        for chip in _corner_chips(
+                            {"item": self.item, "media": none, "user": self.user},
+                            media_type,
+                        )
+                        if chip["kind"] == "physical"
+                    ],
+                    [],
+                )
+
     def test_hover_actions(self):
         """The hover buttons track, list and link to history, and hide on public pages."""
         ctx = card_context({"user": self.user}, "library", {"item": self.item, "media": self.movie})

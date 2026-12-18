@@ -2,11 +2,13 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import render
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from app import helpers
+from app.forms import MangaVolumeTrackForm
 from app.models import Item, Manga, MangaVolume, MediaTypes, Sources, Status
 
 MAX_IMAGE_URL_LENGTH = 500
@@ -133,3 +135,114 @@ def update_manga_volume_image(request):
     volume.save()
     messages.success(request, _("Volume cover updated."))
     return helpers.redirect_back(request)
+
+
+def _volume_metadata_from_request(request):
+    """Return normalized manga volume metadata from a GET/POST request."""
+    return {
+        "media_id": request.POST.get("media_id") or request.GET.get("media_id", ""),
+        "source": request.POST.get("source")
+        or request.GET.get("source", Sources.MAL.value),
+        "media_title": request.POST.get("media_title")
+        or request.GET.get("media_title", ""),
+        "media_image": request.POST.get("media_image")
+        or request.GET.get("media_image", ""),
+        "edition": request.POST.get("edition") or request.GET.get("edition", ""),
+        "edition_label": request.POST.get("edition_label")
+        or request.GET.get("edition_label", ""),
+        "number": request.POST.get("number") or request.GET.get("number", ""),
+        "title": request.POST.get("title") or request.GET.get("title", ""),
+        "image": request.POST.get("image") or request.GET.get("image", ""),
+        "publisher": request.POST.get("publisher")
+        or request.GET.get("publisher", ""),
+        "isbn": request.POST.get("isbn") or request.GET.get("isbn", ""),
+    }
+
+
+@require_http_methods(["GET", "POST"])
+def track_manga_volume(request):
+    """Render and save the per-volume tracking modal for manga."""
+    metadata = _volume_metadata_from_request(request)
+    media_id = metadata["media_id"].strip()
+    source = metadata["source"].strip() or Sources.MAL.value
+    edition = metadata["edition"].strip()
+    number_raw = str(metadata["number"]).strip()
+    if not media_id or not edition or not number_raw.isdigit():
+        return HttpResponseBadRequest(_("Invalid volume data"))
+    number = int(number_raw)
+
+    manga = (
+        Manga.objects.filter(
+            user=request.user,
+            item__media_id=media_id,
+            item__source=source,
+            item__media_type=MediaTypes.MANGA.value,
+        )
+        .select_related("item")
+        .first()
+    )
+    volume = (
+        MangaVolume.objects.filter(
+            manga=manga,
+            edition=edition,
+            number=number,
+        ).first()
+        if manga is not None
+        else None
+    )
+    if volume is None:
+        volume = MangaVolume(
+            edition=edition,
+            edition_label=metadata["edition_label"][:255],
+            number=number,
+            title=metadata["title"][:500]
+            or f"{metadata['media_title'] or 'Manga'} #{number}",
+            image=metadata["image"][:500],
+            publisher=metadata["publisher"][:255],
+            isbn=metadata["isbn"][:32],
+        )
+
+    if request.method == "POST":
+        form = MangaVolumeTrackForm(request.POST, instance=volume)
+        if form.is_valid():
+            saved = form.save(commit=False)
+            if manga is None:
+                manga = _get_or_create_manga_for_volume(request)
+            saved.manga = manga
+            saved.edition = edition
+            saved.edition_label = metadata["edition_label"][:255]
+            saved.number = number
+            saved.title = (
+                metadata["title"][:500]
+                or saved.title
+                or f"{metadata['media_title'] or 'Manga'} #{number}"
+            )
+            if metadata["image"]:
+                saved.image = metadata["image"][:500]
+            if metadata["publisher"]:
+                saved.publisher = metadata["publisher"][:255]
+            if metadata["isbn"]:
+                saved.isbn = metadata["isbn"][:32]
+            saved.save()
+            redirect_response = helpers.redirect_back(request)
+            if request.headers.get("HX-Request") == "true":
+                return HttpResponse(
+                    status=204,
+                    headers={"HX-Redirect": redirect_response.url},
+                )
+            return redirect_response
+    else:
+        form = MangaVolumeTrackForm(instance=volume)
+
+    title = metadata["title"] or volume.title or f"Vol. {number}"
+    return render(
+        request,
+        "app/components/manga_volume_track_modal.html",
+        {
+            "form": form,
+            "metadata": metadata,
+            "volume_title": title,
+            "volume_number": number,
+            "next_url": request.GET.get("next") or request.POST.get("next") or "",
+        },
+    )

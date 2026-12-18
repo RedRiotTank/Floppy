@@ -1,6 +1,8 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
@@ -283,6 +285,69 @@ class FloppyPortTests(TestCase):
         )
         self.assertTrue(volume.physical_owned)
         response = self.client.post(
+            reverse("track_manga_volume") + "?next=/details/manga/",
+            {
+                "media_id": "manga-1",
+                "source": Sources.MANUAL.value,
+                "media_title": "Berserk",
+                "media_image": "https://example.com/berserk.jpg",
+                "edition": "ed-a",
+                "edition_label": "Edition A",
+                "number": "2",
+                "title": "Berserk 2",
+                "image": "https://example.com/2.jpg",
+                "publisher": "Norma Editorial",
+                "status": Status.COMPLETED.value,
+                "score": "8.5",
+                "start_date": "2026-01-02",
+                "end_date": "2026-01-03",
+                "notes": "Read in one sitting.",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/details/manga/")
+        volume.refresh_from_db()
+        self.assertEqual(volume.status, Status.COMPLETED.value)
+        self.assertEqual(volume.score, Decimal("8.5"))
+        self.assertEqual(volume.notes, "Read in one sitting.")
+        self.assertIsNotNone(volume.start_date)
+        self.assertIsNotNone(volume.end_date)
+        response = self.client.get(
+            reverse("track_manga_volume")
+            + "?media_id=manga-1&source=manual&edition=ed-a&number=2"
+            + "&title=Berserk+2&next=/details/manga/",
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("track_manga_volume"))
+        self.assertContains(response, "Read in one sitting.")
+        self.assertContains(response, "8.5")
+        response = self.client.post(
+            reverse("track_manga_volume") + "?next=/details/manga/",
+            {
+                "media_id": "manga-1",
+                "source": Sources.MANUAL.value,
+                "media_title": "Berserk",
+                "media_image": "https://example.com/berserk.jpg",
+                "edition": "ed-a",
+                "edition_label": "Edition A",
+                "number": "2",
+                "title": "Berserk 2",
+                "image": "https://example.com/2.jpg",
+                "publisher": "Norma Editorial",
+                "status": Status.IN_PROGRESS.value,
+                "score": "9",
+                "notes": "HX update.",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], "/details/manga/")
+        volume.refresh_from_db()
+        self.assertEqual(volume.status, Status.IN_PROGRESS.value)
+        self.assertEqual(volume.score, Decimal("9.0"))
+        self.assertEqual(volume.notes, "HX update.")
+        response = self.client.post(
             reverse("update_manga_volume_image") + "?next=/",
             {
                 "edition": "ed-a",
@@ -295,3 +360,50 @@ class FloppyPortTests(TestCase):
         self.assertEqual(response.status_code, 302)
         volume.refresh_from_db()
         self.assertEqual(volume.image_override, "https://cdn.example/custom2.jpg")
+
+    def test_manga_volumes_render_portrait_cards_with_tracking_modal(self):
+        request = RequestFactory().get("/details/manual/manga/manga-1/berserk/")
+        request.user = self.user
+        volume = {
+            "number": 1,
+            "title": "Berserk 1",
+            "publisher": "Norma Editorial",
+            "isbn": "",
+            "base_image": "https://example.com/1.jpg",
+            "custom_image": "",
+            "image": "https://example.com/1.jpg",
+            "owned": True,
+            "tracked": True,
+            "status": Status.IN_PROGRESS.value,
+            "score": Decimal("8.0"),
+            "notes": "Reading.",
+        }
+        edition = {
+            "id": "ed-a",
+            "label": "Edition A",
+            "volumes": [volume],
+            "owned_count": 1,
+        }
+        html = render_to_string(
+            "app/components/manga_volumes.html",
+            {
+                "request": request,
+                "user": self.user,
+                "media": {
+                    "media_id": "manga-1",
+                    "source": Sources.MANUAL.value,
+                    "title": "Berserk",
+                    "image": "https://example.com/berserk.jpg",
+                },
+                "manga_selected_edition": edition,
+                "manga_volume_editions": [edition],
+                "manga_owned_editions": [edition],
+            },
+            request=request,
+        )
+        self.assertIn("aspect-2/3", html)
+        self.assertIn(reverse("track_manga_volume"), html)
+        self.assertIn("manga-volume-track-modal", html)
+        self.assertIn("On shelf", html)
+        self.assertIn("In progress", html)
+        self.assertIn('title="Rating"', html)

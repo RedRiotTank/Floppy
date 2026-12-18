@@ -288,6 +288,11 @@ urlpatterns = [
         name="update_manga_volume_image",
     ),
     path(
+        "manga/volume/track",
+        manga_volume_views.track_manga_volume,
+        name="track_manga_volume",
+    ),
+    path(
         "comics/issue/ownership",
         comic_volume_views.toggle_comic_issue_ownership,
         name="toggle_comic_issue_ownership",

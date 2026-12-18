@@ -27,6 +27,7 @@ from app.models import (
     GameCategoryChoices,
     Item,
     Manga,
+    MangaVolume,
     MediaTypes,
     Movie,
     Music,
@@ -833,6 +834,84 @@ class ComicForm(ReadingForm):
             self.fields["progress"].widget.attrs.update(
                 {"min": 0, "max": 100, "step": 0.1, "placeholder": "%"}
             )
+
+
+class MangaVolumeTrackForm(forms.ModelForm):
+    """Track status, rating, dates and notes for one manga volume."""
+
+    class Meta:
+        """Bind only the per-volume tracking fields."""
+
+        model = MangaVolume
+        fields = ("status", "score", "start_date", "end_date", "notes")
+        labels = {
+            "status": _("Status"),
+            "score": _("Rating"),
+            "start_date": _("Start date"),
+            "end_date": _("End date"),
+            "notes": _("Notes"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        """Configure date widgets and status choices."""
+        super().__init__(*args, **kwargs)
+        self.fields["status"].required = False
+        self.fields["status"].choices = [
+            ("", _("No Status")),
+            *[(value, _(label)) for value, label in Status.choices],
+        ]
+        self.fields["status"].widget.attrs.update({"class": "volume-track-input"})
+        self.fields["score"].required = False
+        self.fields["score"].widget = forms.NumberInput(
+            attrs={
+                "min": 0,
+                "max": 10,
+                "step": "0.1",
+                "placeholder": "0-10",
+                "class": "volume-track-input",
+            },
+        )
+        date_type = "datetime-local" if settings.TRACK_TIME else "date"
+        date_class = forms.DateTimeInput if settings.TRACK_TIME else forms.DateInput
+        date_format = "%Y-%m-%dT%H:%M" if settings.TRACK_TIME else "%Y-%m-%d"
+        for field_name in ("start_date", "end_date"):
+            self.fields[field_name] = forms.DateTimeField(
+                required=False,
+                label=self._meta.labels[field_name],
+                widget=date_class(
+                    attrs={"type": date_type, "class": "volume-track-input"},
+                    format=date_format,
+                ),
+            )
+            value = getattr(self.instance, field_name, None) if self.instance else None
+            if value:
+                local_value = (
+                    timezone.localtime(value) if timezone.is_aware(value) else value
+                )
+                self.initial[field_name] = local_value.strftime(date_format)
+        self.fields["notes"].required = False
+        self.fields["notes"].widget = forms.Textarea(
+            attrs={
+                "rows": 4,
+                "placeholder": _("Add notes about this volume..."),
+                "class": "volume-track-input",
+            },
+        )
+
+    def clean(self):
+        """Validate that the end date is not before the start date."""
+        cleaned = super().clean()
+        start = cleaned.get("start_date")
+        end = cleaned.get("end_date")
+        if start and timezone.is_naive(start):
+            start = timezone.make_aware(start)
+            cleaned["start_date"] = start
+        if end and timezone.is_naive(end):
+            end = timezone.make_aware(end)
+            cleaned["end_date"] = end
+        if start and end and start > end:
+            self.add_error("end_date", _("End date cannot be before start date."))
+        return cleaned
 
 
 class ComicissueForm(MediaForm):

@@ -480,7 +480,7 @@
                     <button type="submit" class="px-3 py-1.5 rounded-md bg-[var(--color-surface-muted)] hover:bg-[var(--color-border)] text-sm">{% translate "Apply" %}</button>
                   </form>
                 {% endif %}
-                {% if media_type != MediaTypes.PODCAST.value %}
+                {% if media_type != MediaTypes.PODCAST.value and media_type != MediaTypes.COMIC.value %}
                   <button @click="setLayout('grid')"
                           data-children-layout="grid"
                           :class="epLayout === 'grid' ? 'bg-indigo-600 text-white' : 'bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
@@ -524,6 +524,25 @@
                 {% if media_type == MediaTypes.PODCAST.value %}
                   {# Use fragment for podcasts to enable infinite scroll #}
                   {% include "app/components/podcast_episode_list.html" with episodes=paginated_episodes|default:media.episodes user=user show=podcast_show IMG_NONE=IMG_NONE TRACK_TIME=TRACK_TIME has_more=has_more|default:has_more_episodes|default:False next_page=next_page|default:2 show_id=show_id request=request csrf_token=csrf_token only %}
+                {% elif media_type == MediaTypes.COMIC.value %}
+                  <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4" id="episodes-batch">
+                    {% for episode in media.episodes %}
+                      {% url 'media_details' source=episode.source media_type=episode.media_type media_id=episode.media_id title=episode.title|default:episode.issue_number|slug as ep_detail_url %}
+                      {% include "app/components/volume_card.html" with volume_kind="comic" episode=episode ep_detail_url=ep_detail_url media=media %}
+                    {% endfor %}
+                  </div>
+                  {% if episode_load_more %}
+                    <div class="detail-episode-load-more flex justify-center pt-2" data-episode-load-more>
+                      <a href="?{{ episode_load_more.querystring }}"
+                         hx-get="?{{ episode_load_more.querystring }}"
+                         hx-select="#episodes-batch > *"
+                         hx-target="closest [data-episode-load-more]"
+                         hx-swap="outerHTML"
+                         class="inline-flex items-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-4 py-3 text-sm font-medium text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)]">
+                        {% blocktranslate trimmed with value_1=episode_load_more.label %}Show {{ value_1 }}{% endblocktranslate %}
+                      </a>
+                    </div>
+                  {% endif %}
                 {% else %}
                 {% detail_children_props as children_props %}
                 {% if children_props %}
@@ -535,13 +554,8 @@
                 <div class="space-y-6" id="episodes-batch">
                 {% endif %}
                   {% for episode in media.episodes %}
-                    {% if media_type == MediaTypes.COMIC.value %}
-                      {% url 'media_details' source=episode.source media_type=episode.media_type media_id=episode.media_id title=episode.title|default:episode.issue_number|slug as ep_detail_url %}
-                      {% include "app/components/issue_row.html" %}
-                    {% else %}
                       {% if media_type == MediaTypes.SEASON.value and media.source and media.media_id and media.season_number is not None and episode.episode_number is not None %}{% if parent_media_type == MediaTypes.ANIME.value %}{% url 'anime_episode_details' source=media.source media_id=media.media_id title=media.title|slug season_number=media.season_number episode_number=episode.episode_number as ep_detail_url %}{% else %}{% url 'episode_details' source=media.source media_id=media.media_id title=media.title|slug season_number=media.season_number episode_number=episode.episode_number as ep_detail_url %}{% endif %}{% elif media_type == MediaTypes.ANIME.value and episode.source and episode.media_id and episode.episode_number %}{% url 'anime_episode_details' source=episode.source media_id=episode.media_id title=media.title|slug season_number=episode.season_number|default:0 episode_number=episode.episode_number as ep_detail_url %}{% endif %}
                       {% include "app/components/episode_row.html" %}
-                    {% endif %}
                   {% endfor %}
                   {% if episode_load_more %}
                     <div class="detail-episode-load-more flex justify-center pt-2" data-episode-load-more>
