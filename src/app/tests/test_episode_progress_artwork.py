@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from app.card_surfaces import card_context
 from app.media_card_model import card_model
@@ -25,6 +26,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.services.floppy_identity import identity_for_item
 from app.tests.test_progress_breakdown import BreakdownTestCase, _catalogue, _episode
 
 
@@ -469,3 +471,223 @@ class ArtworkOverlayTests(TestCase):
         self.assertIn("Your rating: 8.5", html)
         self.assertIn("Has notes", html)
         self.assertIn("bottom-3 left-3", html)
+
+
+class CrossBucketShowPageTests(TestCase):
+    """A show page reads the tracked seasons even when a duplicate bucket exists."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="cross-bucket-show",
+            password="x",
+        )
+        self.client.force_login(self.user)
+        self.source = Sources.TMDB.value
+        self.media_id = "84669"
+        self.anime_item = Item.objects.create(
+            media_id=self.media_id,
+            source=self.source,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="The Quintessential Quintuplets",
+            provider_episode_count=24,
+        )
+        self.anime_tv = TV.objects.create(
+            item=self.anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        self.season_item = Item.objects.create(
+            media_id=self.media_id,
+            source=self.source,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="The Quintessential Quintuplets",
+        )
+        self.season = Season.objects.create(
+            item=self.season_item,
+            related_tv=self.anime_tv,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        for number in range(1, 6):
+            episode_item = Item.objects.create(
+                media_id=self.media_id,
+                source=self.source,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=MediaTypes.ANIME.value,
+                season_number=1,
+                episode_number=number,
+                title=f"Episode {number}",
+            )
+            Episode.objects.create(
+                item=episode_item,
+                related_season=self.season,
+                end_date=timezone.now(),
+            )
+        self.duplicate_item = Item.objects.create(
+            media_id=self.media_id,
+            source=self.source,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="The Quintessential Quintuplets",
+            provider_episode_count=24,
+        )
+        self.duplicate_tv = TV.objects.create(
+            item=self.duplicate_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+
+    def _fake_metadata(self):
+        def episodes(start, count):
+            return [
+                {
+                    "episode_number": number,
+                    "name": f"Episode {number}",
+                    "air_date": "2020-01-01",
+                    "runtime": 24,
+                }
+                for number in range(start, start + count)
+            ]
+
+        show_payload = {
+            "media_id": self.media_id,
+            "title": "The Quintessential Quintuplets",
+            "media_type": MediaTypes.TV.value,
+            "source": self.source,
+            "image": "http://example.com/show.jpg",
+            "synopsis": "Test synopsis",
+            "details": {"episodes": 24, "seasons": 2},
+            "related": {
+                "seasons": [
+                    {
+                        "season_number": 1,
+                        "title": "Season 1",
+                        "episode_count": 12,
+                        "media_id": self.media_id,
+                        "source": self.source,
+                        "media_type": MediaTypes.SEASON.value,
+                        "image": "http://example.com/show.jpg",
+                    },
+                    {
+                        "season_number": 2,
+                        "title": "Season 2",
+                        "episode_count": 12,
+                        "media_id": self.media_id,
+                        "source": self.source,
+                        "media_type": MediaTypes.SEASON.value,
+                        "image": "http://example.com/show.jpg",
+                    },
+                ],
+            },
+            "score": 8.0,
+            "score_count": 100,
+            "cast": [],
+            "crew": [],
+            "studios_full": [],
+            "providers": {},
+            "external_links": {},
+        }
+        season_payloads = {
+            "season/1": {
+                "title": "The Quintessential Quintuplets",
+                "season_title": "Season 1",
+                "media_id": self.media_id,
+                "source": self.source,
+                "media_type": MediaTypes.SEASON.value,
+                "season_number": 1,
+                "image": show_payload["image"],
+                "episodes": episodes(1, 12),
+            },
+            "season/2": {
+                "title": "The Quintessential Quintuplets",
+                "season_title": "Season 2",
+                "media_id": self.media_id,
+                "source": self.source,
+                "media_type": MediaTypes.SEASON.value,
+                "season_number": 2,
+                "image": show_payload["image"],
+                "episodes": episodes(13, 12),
+            },
+        }
+
+        def fake(media_type, media_id, source, season_numbers=None, **kwargs):
+            if media_type == "tv_with_seasons":
+                numbers = season_numbers or [1, 2]
+                return {
+                    "title": show_payload["title"],
+                    "media_id": self.media_id,
+                    "source": self.source,
+                    "media_type": MediaTypes.TV.value,
+                    "image": show_payload["image"],
+                    "season/1": season_payloads["season/1"],
+                    "season/2": season_payloads["season/2"],
+                    "related": {"seasons": show_payload["related"]["seasons"]},
+                }
+            if media_type in ("tv", "season"):
+                return dict(show_payload)
+            return {}
+
+        return fake
+
+    def test_show_identity_with_empty_duplicate_bucket_reads_real_progress(self):
+        show_identity = identity_for_item(self.duplicate_item)
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=self._fake_metadata(),
+        ):
+            response = self.client.get(
+                reverse(
+                    "floppy_identity_detail",
+                    kwargs={"kind": "show", "public_id": show_identity.pk},
+                ),
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["current_instance"].pk, self.anime_tv.pk)
+        content = response.content.decode()
+        self.assertIn('"progressText": "5/24 episodes"', content)
+        self.assertIn('"percent": 21', content)
+        self.assertEqual(
+            response.context["current_instance"].status,
+            Status.IN_PROGRESS.value,
+        )
+
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=self._fake_metadata(),
+        ):
+            secondary = self.client.get(
+                reverse(
+                    "floppy_identity_detail",
+                    kwargs={"kind": "show", "public_id": show_identity.pk},
+                ),
+                {"fragment": "secondary"},
+            )
+        self.assertEqual(secondary.status_code, 200)
+        self.assertNotContains(secondary, "COLLECTED SEASONS")
+        self.assertNotContains(secondary, "COLLECTED EPISODES")
+
+    def test_season_identity_uses_tracked_shows_anime_parent(self):
+        season_identity = identity_for_item(self.season_item)
+        anime_show_identity = identity_for_item(self.anime_item)
+        with patch(
+            "app.providers.services.get_media_metadata",
+            side_effect=self._fake_metadata(),
+        ):
+            response = self.client.get(
+                reverse(
+                    "floppy_identity_detail",
+                    kwargs={"kind": "season", "public_id": season_identity.pk},
+                ),
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["parent_media_type"],
+            MediaTypes.ANIME.value,
+        )
+        content = response.content.decode()
+        self.assertIn(f"/floppy/show/{anime_show_identity.pk}/", content)

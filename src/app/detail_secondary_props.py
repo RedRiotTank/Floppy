@@ -409,24 +409,7 @@ def web_sidebar_payload(context, kind, title=""):
         }
         for genre in media.get("genres") or []
     ]
-    stats = context.get("collection_stats") or {}
-    collection_rows = []
-    for key, label in (
-        ("seasons", gettext("Collected seasons")),
-        ("episodes", gettext("Collected episodes")),
-    ):
-        if key == "seasons" and media_type == "season":
-            continue
-        if not stats:
-            continue
-        collected = stats.get(f"collected_{key}") or 0
-        total = stats.get(f"total_{key}") or 0
-        value = f"{collected}/{total}"
-        if total > 0:
-            value += f" \u2022 {round(collected * 100 / total)}%"
-        collection_rows.append({"key": key, "label": label, "value": value})
     return {"kind": kind, "title": title, "payload": primitive({
-        "collection_rows": collection_rows,
         "identity": {"media_type": media_type},
         "public_view": bool(context.get("public_view")),
         "secondary": {

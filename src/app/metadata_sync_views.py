@@ -1091,7 +1091,10 @@ def _get_local_show_item(media_id, source, *, parent_media_type=None):
         ).first()
     tv_shows = shows.filter(media_type=MediaTypes.TV.value)
     if parent_media_type == MediaTypes.TV.value:
-        return tv_shows.filter(library_media_type=MediaTypes.TV.value).first()
+        exact_bucket = tv_shows.filter(
+            library_media_type=MediaTypes.TV.value
+        ).first()
+        return exact_bucket or tv_shows.first()
     return tv_shows.first() or shows.filter(media_type=MediaTypes.ANIME.value).first()
 
 

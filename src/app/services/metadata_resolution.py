@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 
 from app import config
 from app.db_retry import run_retryable_db_operation, update_or_create_race_safe
@@ -716,6 +717,71 @@ def upsert_provider_links(
             )
 
     return external_ids
+
+
+def find_tracked_tv(
+    user,
+    media_id: str,
+    source: str,
+    *,
+    preferred_library_media_type: str | None = None,
+):
+    """Return the user's tracked TV row for a show across library buckets.
+
+    A show can have catalog rows in both the anime and TV buckets. Older
+    flows could create a second, empty tracking row in the other bucket while
+    the user's real seasons and episodes lived under the first one, leaving
+    the show page (or a season's show link) reading 0% and appearing
+    untracked. Prefer the bucket the route names when it carries activity;
+    otherwise fall back to the bucket that actually holds the user's seasons,
+    plays, score, notes or dates.
+    """
+    from app.models import TV
+
+    rows = list(
+        TV.objects.filter(
+            user=user,
+            item__media_id=media_id,
+            item__source=source,
+            item__media_type=MediaTypes.TV.value,
+        )
+        .select_related("item")
+        .annotate(
+            season_count=Count("seasons", distinct=True),
+            episode_count=Count("seasons__episodes", distinct=True),
+        )
+    )
+    if not rows:
+        return None
+
+    def _meaningful(tv):
+        return bool(
+            tv.season_count
+            or tv.episode_count
+            or tv.score is not None
+            or (tv.notes or "").strip()
+            or tv.start_date
+            or tv.end_date
+        )
+
+    def _rank(tv):
+        preferred = bool(preferred_library_media_type) and (
+            tv.item.library_media_type == preferred_library_media_type
+        )
+        structured = bool(tv.season_count or tv.episode_count)
+        meaningful = _meaningful(tv)
+        return (
+            1 if structured and preferred else 0,
+            1 if structured else 0,
+            tv.season_count,
+            tv.episode_count,
+            1 if preferred and meaningful else 0,
+            1 if meaningful else 0,
+            1 if preferred else 0,
+            -tv.pk,
+        )
+
+    return max(rows, key=_rank)
 
 
 def find_tracked_season(

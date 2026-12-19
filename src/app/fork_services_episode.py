@@ -260,6 +260,7 @@ def resolve_or_create_season(
             logger.info("%s did not exist, it was created successfully.", related_season)
 
     _sync_library_media_type(related_season, library_media_type)
+    _align_season_bucket_with_parent(related_season)
     return related_season
 
 
@@ -289,6 +290,28 @@ def _default_season_bucket(user, media_id, source, page_library_media_type):
     if buckets == {MediaTypes.ANIME.value}:
         return MediaTypes.ANIME.value
     return MediaTypes.SEASON.value
+
+
+def _align_season_bucket_with_parent(related_season):
+    """Keep an anime season's Item bucket in step with its parent TV row.
+
+    Older flows could attach a ``season``-bucket Item to a grouped-anime TV
+    row. Episode writes then fell into the non-anime episode bucket instead
+    of the one the user's anime episodes live in. Only the unambiguous anime
+    side is healed; TV-bucket seasons keep their shape bucket.
+    """
+    related_tv = getattr(related_season, "related_tv", None)
+    parent_item = getattr(related_tv, "item", None)
+    season_item = getattr(related_season, "item", None)
+    if (
+        parent_item is None
+        or season_item is None
+        or parent_item.library_media_type != MediaTypes.ANIME.value
+        or season_item.library_media_type == MediaTypes.ANIME.value
+    ):
+        return
+    season_item.library_media_type = MediaTypes.ANIME.value
+    season_item.save(update_fields=["library_media_type"])
 
 
 def _sync_library_media_type(related_season, library_media_type):

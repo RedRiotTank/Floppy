@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from app import views
-from app.models import FloppyIdentity, Item
+from app.models import FloppyIdentity, Item, MediaTypes
 from app.services import metadata_resolution
 from app.services.floppy_identity import (
     PUBLIC_DETAIL_SOURCES,
@@ -168,6 +168,51 @@ def legacy_episode_detail(request, **kwargs):
     return _legacy_detail(request, views.episode_details, "episode", kwargs)
 
 
+def _parent_media_type_for_identity(item, viewer):
+    """Return the library bucket of the show that owns this season/episode.
+
+    Season and episode Item rows may carry the shape bucket (``season`` /
+    ``episode``) or a stale bucket from a previous save. The viewer's tracked
+    Season row still knows its real parent TV row, so follow it when present
+    instead of treating every non-anime season as a plain TV season.
+    """
+    if item.library_media_type == MediaTypes.ANIME.value:
+        return MediaTypes.ANIME.value
+    if (
+        viewer is not None
+        and getattr(viewer, "is_authenticated", False)
+        and item.season_number is not None
+    ):
+        preferred = (
+            item.library_media_type
+            if item.library_media_type
+            in {
+                MediaTypes.ANIME.value,
+                MediaTypes.TV.value,
+                MediaTypes.SEASON.value,
+                MediaTypes.EPISODE.value,
+            }
+            else None
+        )
+        try:
+            season = metadata_resolution.find_tracked_season(
+                viewer,
+                item.media_id,
+                item.source,
+                item.season_number,
+                library_media_type=preferred,
+            )
+        except Exception:  # noqa: BLE001 - routing must not fail the page
+            season = None
+        parent_item = getattr(getattr(season, "related_tv", None), "item", None)
+        if (
+            parent_item is not None
+            and parent_item.library_media_type == MediaTypes.ANIME.value
+        ):
+            return MediaTypes.ANIME.value
+    return MediaTypes.TV.value
+
+
 @login_not_required
 @never_cache
 @require_GET
@@ -238,8 +283,9 @@ def detail(request, kind, public_id):
     }
     if kind in {"season", "episode"}:
         args["season_number"] = item.season_number
-        args["parent_media_type"] = (
-            "anime" if item.library_media_type == "anime" else "tv"
+        args["parent_media_type"] = _parent_media_type_for_identity(
+            item,
+            viewer,
         )
         if kind == "episode":
             return views.episode_details(

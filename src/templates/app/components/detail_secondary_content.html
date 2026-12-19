@@ -341,57 +341,10 @@
             </div>
           </div>
         </div>
-        {% detail_sidebar_props "collection" as collection_props %}{{ collection_props|json_script:"detail-sidebar-collection-props" }}
         <div class="space-y-3">
-          {% if collection_stats or not collection_entries and not collection_entry %}
-          <div data-detail-sidebar-card-root data-props-id="detail-sidebar-collection-props">
+          {% if not collection_entries and not collection_entry %}
           <div class="bg-[var(--color-surface)] p-4 rounded-lg text-center md:text-start">
-          {% if collection_stats %}
-            {% if media_type == MediaTypes.SEASON.value %}
-              {# For seasons, only show episode stats #}
-              <div class="{% if has_collection_data %}mb-4{% endif %}">
-                <h3 class="text-sm font-semibold text-[var(--color-text-muted)]">{% translate "COLLECTED EPISODES" %}</h3>
-                <p class="text-sm text-[var(--color-text-secondary)]">
-                  {{ collection_stats.collected_episodes }}/{{ collection_stats.total_episodes }}
-                  {% if collection_stats.total_episodes > 0 %}
-                    {% widthratio collection_stats.collected_episodes collection_stats.total_episodes 100 as episode_percentage %}
-                    <span class="text-[var(--color-text-secondary)] mx-1">•</span>
-                    <span class="text-[var(--color-text-secondary)]">{{ episode_percentage }}%</span>
-                  {% endif %}
-                </p>
-              </div>
-              {% if has_collection_data %}<hr class="border-gray-700 mb-4 mt-4">{% endif %}
-            {% else %}
-              {# For TV shows/Anime, show season and episode stats #}
-              <div class="mb-4">
-                <h3 class="text-sm font-semibold text-[var(--color-text-muted)]">{% translate "COLLECTED SEASONS" %}</h3>
-                <p class="text-sm text-[var(--color-text-secondary)]">
-                  {{ collection_stats.collected_seasons }}/{{ collection_stats.total_seasons }}
-                  {% if collection_stats.total_seasons > 0 %}
-                    {% widthratio collection_stats.collected_seasons collection_stats.total_seasons 100 as season_percentage %}
-                    <span class="text-[var(--color-text-secondary)] mx-1">•</span>
-                    <span class="text-[var(--color-text-secondary)]">{{ season_percentage }}%</span>
-                  {% endif %}
-                </p>
-              </div>
-
-              <div class="{% if has_collection_data %}mb-4{% endif %}">
-                <h3 class="text-sm font-semibold text-[var(--color-text-muted)]">{% translate "COLLECTED EPISODES" %}</h3>
-                <p class="text-sm text-[var(--color-text-secondary)]">
-                  {{ collection_stats.collected_episodes }}/{{ collection_stats.total_episodes }}
-                  {% if collection_stats.total_episodes > 0 %}
-                    {% widthratio collection_stats.collected_episodes collection_stats.total_episodes 100 as episode_percentage %}
-                    <span class="text-[var(--color-text-secondary)] mx-1">•</span>
-                    <span class="text-[var(--color-text-secondary)]">{{ episode_percentage }}%</span>
-                  {% endif %}
-                </p>
-              </div>
-              {% if has_collection_data %}<hr class="border-gray-700 mb-4 mt-4">{% endif %}
-            {% endif %}
-          {% endif %}
-
-          {% if not collection_stats %}<p class="text-[var(--color-text-muted)] text-sm">{% translate "No collection data available" %}</p>{% endif %}
-          </div>
+            <p class="text-[var(--color-text-muted)] text-sm">{% translate "No collection data available" %}</p>
           </div>
           {% endif %}
           {% if collection_entries or collection_entry %}

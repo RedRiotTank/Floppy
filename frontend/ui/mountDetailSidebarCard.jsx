@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { mountRoot } from '../settings/root';
-import { actionIcons } from './actionIcons';
-import { RowGroup, GroupedRow, GroupHeading } from './GroupedRows';
+import { GroupHeading } from './GroupedRows';
 import { palette } from './mountCollectionCopyFields';
 import { DetailGameGroups, DetailGenres, DetailMetadata, DetailStudios, DetailWatchProviders } from './DetailSecondary';
 import { detailSecondaryModel } from './detailSecondaryModel';
@@ -56,11 +55,6 @@ function Card({ props }) {
     case 'game_groups':
       return <DetailGameGroups franchises={model.franchises} collections={model.collections}
         franchiseTitle={model.labels?.franchises} collectionTitle={model.labels?.series || model.labels?.collections} {...common} />;
-    case 'collection':
-      return <RowGroup palette={palette} variant="web">
-        {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
-          label={row.label} value={row.value} palette={palette} />)}
-      </RowGroup>;
     default:
       return null;
   }

@@ -1763,15 +1763,62 @@ def media_details(
         user_medias = []
         current_instance = None
     else:
-        user_medias = list(
-            BasicMedia.objects.filter_media_prefetch(
-                request.user,
-                media_id,
-                media_type,
-                source,
-                item_id=addressed_item.pk if addressed_item else None,
+        tracking_media_type = metadata_resolution.get_tracking_media_type(
+            media_type,
+            source=source,
+            identity_media_type=(
+                identity.media_type if identity is not None else None
             ),
         )
+        tracked_tv = None
+        if tracking_media_type == MediaTypes.TV.value and media_type in (
+            MediaTypes.TV.value,
+            MediaTypes.ANIME.value,
+        ):
+            if addressed_item is not None and addressed_item.library_media_type in (
+                MediaTypes.ANIME.value,
+                MediaTypes.TV.value,
+            ):
+                preferred_bucket = addressed_item.library_media_type
+            elif media_type == MediaTypes.ANIME.value or (
+                metadata_resolution.is_grouped_anime_route(
+                    media_type,
+                    source=source,
+                    identity_media_type=(
+                        identity.media_type if identity is not None else None
+                    ),
+                )
+            ):
+                preferred_bucket = MediaTypes.ANIME.value
+            else:
+                preferred_bucket = MediaTypes.TV.value
+            tracked_tv = metadata_resolution.find_tracked_tv(
+                request.user,
+                media_id,
+                source,
+                preferred_library_media_type=preferred_bucket,
+            )
+        if tracked_tv is not None:
+            user_medias = list(
+                BasicMedia.objects.filter_media_prefetch(
+                    request.user,
+                    media_id,
+                    MediaTypes.TV.value,
+                    source,
+                    library_media_type=tracked_tv.item.library_media_type,
+                    item_id=tracked_tv.item_id,
+                ),
+            )
+        else:
+            user_medias = list(
+                BasicMedia.objects.filter_media_prefetch(
+                    request.user,
+                    media_id,
+                    media_type,
+                    source,
+                    item_id=addressed_item.pk if addressed_item else None,
+                ),
+            )
         if user_medias:
             user_medias.sort(key=helpers.current_entry_key, reverse=True)
         current_instance = user_medias[0] if user_medias else None

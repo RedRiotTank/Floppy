@@ -50,14 +50,11 @@ class WebSidebarPayloadTests(SimpleTestCase):
         # No viewer, no tallies: the count is unknown (None), not a false zero.
         self.assertEqual([entry["count"] for entry in entries], [None, None])
 
-    def test_collection_rows_skip_seasons_for_a_season(self):
-        """A season only reports episodes; a show reports both."""
+    def test_collection_card_has_no_progress_rows(self):
+        """The Collection sidebar shows owned copies, not collected totals."""
         stats = {"collected_seasons": 1, "total_seasons": 2, "collected_episodes": 3, "total_episodes": 4}
         show = web_sidebar_payload(self.context(media_type="tv", collection_stats=stats), "collection")
-        season = web_sidebar_payload(self.context(media_type="season", collection_stats=stats), "collection")
-        self.assertEqual([row["key"] for row in show["payload"]["collection_rows"]], ["seasons", "episodes"])
-        self.assertEqual(show["payload"]["collection_rows"][0]["value"], "1/2 • 50%")
-        self.assertEqual([row["key"] for row in season["payload"]["collection_rows"]], ["episodes"])
+        self.assertNotIn("collection_rows", show["payload"])
 
     def test_heading_needs_no_data(self):
         """A heading carries only its title."""

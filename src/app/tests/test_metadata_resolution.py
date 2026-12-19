@@ -1618,3 +1618,137 @@ class PrefersGroupedAnimeTests(TestCase):
         )
 
         self.assertFalse(metadata_resolution.prefers_grouped_anime(self.user))
+
+
+class FindTrackedTVTests(TestCase):
+    """Cross-bucket show lookup keeps progress on the show's real tracking row."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="tracked-tv-user",
+            password="password",
+        )
+
+    def test_returns_none_without_tracked_show(self):
+        self.assertIsNone(
+            metadata_resolution.find_tracked_tv(
+                self.user,
+                "84669",
+                Sources.TMDB.value,
+            )
+        )
+
+    def test_prefers_tracked_bucket_with_seasons_over_empty_other_bucket(self):
+        anime_item = Item.objects.create(
+            media_id="84669",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="The Quintessential Quintuplets",
+            provider_episode_count=24,
+        )
+        anime_tv = TV.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        season_item = Item.objects.create(
+            media_id="84669",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.SEASON.value,
+            season_number=1,
+            title="The Quintessential Quintuplets",
+        )
+        Season.objects.create(
+            item=season_item,
+            related_tv=anime_tv,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        tv_item = Item.objects.create(
+            media_id="84669",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="The Quintessential Quintuplets",
+        )
+        TV.objects.create(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        resolved = metadata_resolution.find_tracked_tv(
+            self.user,
+            "84669",
+            Sources.TMDB.value,
+            preferred_library_media_type=MediaTypes.TV.value,
+        )
+
+        self.assertEqual(resolved.pk, anime_tv.pk)
+
+    def test_prefers_requested_bucket_when_both_have_tracking_activity(self):
+        anime_item = Item.objects.create(
+            media_id="84670",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.ANIME.value,
+            title="Both Buckets",
+        )
+        anime_tv = TV.objects.create(
+            item=anime_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        season_item = Item.objects.create(
+            media_id="84670",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.ANIME.value,
+            season_number=1,
+            title="Both Buckets",
+        )
+        Season.objects.create(
+            item=season_item,
+            related_tv=anime_tv,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+        tv_item = Item.objects.create(
+            media_id="84670",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            library_media_type=MediaTypes.TV.value,
+            title="Both Buckets",
+        )
+        tv = TV.objects.create(
+            item=tv_item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            score=8.0,
+        )
+        tv_season_item = Item.objects.create(
+            media_id="84670",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.SEASON.value,
+            library_media_type=MediaTypes.TV.value,
+            season_number=1,
+            title="Both Buckets",
+        )
+        Season.objects.create(
+            item=tv_season_item,
+            related_tv=tv,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+        )
+
+        resolved = metadata_resolution.find_tracked_tv(
+            self.user,
+            "84670",
+            Sources.TMDB.value,
+            preferred_library_media_type=MediaTypes.TV.value,
+        )
+
+        self.assertEqual(resolved.pk, tv.pk)
