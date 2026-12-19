@@ -251,19 +251,26 @@ def _preview_payload(kind, singular, count, target_label):
         "issues": ("issue", "issues"),
     }
     one, many = nouns.get(kind, (singular, singular + "s"))
-    noun = one if count == 1 else many
-    verb = "is" if count == 1 else "are"
+    if count == 1:
+        message = (
+            f"You marked {target_label}, but 1 earlier {one} is missing. "
+            f"Do you want to mark the earlier {one} too?"
+        )
+        confirm_label = f"Yes, mark the earlier {one}"
+    else:
+        message = (
+            f"You marked {target_label}, but {count} earlier {many} are missing. "
+            f"Do you want to mark all earlier {many} too?"
+        )
+        confirm_label = f"Yes, mark {count} earlier {many}"
     return {
         "needs_prompt": True,
         "kind": kind,
         "count": count,
         "target_label": target_label,
         "title": "Mark earlier entries",
-        "message": (
-            f"You marked {target_label}, but {count} earlier {noun} {verb} missing. "
-            f"Do you want to mark all earlier {noun} too?"
-        ),
-        "confirm_label": f"Yes, mark {count} earlier {noun}",
+        "message": message,
+        "confirm_label": confirm_label,
         "only_label": "No, only this one",
     }
 
