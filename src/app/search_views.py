@@ -535,7 +535,7 @@ def _all_scope_barcode_groups(request, query, groups):
                 )
                 group["total"] += 1
 
-    def add_online_results(media_type, results):
+    def add_online_results(media_type, results, *, prepend=False):
         online = helpers.enrich_items_with_user_data(
             request,
             results,
@@ -550,7 +550,10 @@ def _all_scope_barcode_groups(request, query, groups):
             for r in online[:LOCAL_GROUP_LIMIT]
             if _item_key(r["item"]) not in shown
         ]
-        group["results"] += fresh
+        if prepend:
+            group["results"] = fresh + group["results"]
+        else:
+            group["results"] += fresh
         group["total"] += len(fresh)
 
     barcode = services._normalize_barcode_candidate(query)
@@ -586,7 +589,11 @@ def _all_scope_barcode_groups(request, query, groups):
                 continue
             exact = openlibrary.isbn_search_result(isbn, media_type)
             if exact:
-                add_online_results(media_type, exact.get("results") or [])
+                add_online_results(
+                    media_type,
+                    exact.get("results") or [],
+                    prepend=True,
+                )
     elif barcode and barcode.get("kind") == "issn":
         try:
             data = tebeosfera.search(query, 1, MediaTypes.COMIC_ISSUE.value)

@@ -440,3 +440,57 @@ class AllScopeBarcodeTests(TestCase):
             groups[MediaTypes.COMIC_ISSUE.value]["results"][0]["item"]["title"],
             "SPIDERMAN (2016, PANINI) 1",
         )
+
+    @patch("app.providers.openlibrary.isbn_search_result")
+    @patch("app.providers.services.search")
+    def test_all_scope_isbn_prepends_exact_openlibrary_edition(
+        self,
+        mock_search,
+        mock_exact,
+    ):
+        user = get_user_model().objects.create_user("isbn-all", password="12345")
+        self.client.login(username="isbn-all", password="12345")
+        mock_search.side_effect = lambda media_type, *a, **k: {
+            "page": 1,
+            "total_results": 1,
+            "total_pages": 1,
+            "results": [
+                {
+                    "media_id": f"{media_type}-series",
+                    "source": Sources.MANUAL.value,
+                    "media_type": media_type,
+                    "title": "Death Note",
+                    "image": "",
+                },
+            ],
+        }
+        mock_exact.return_value = {
+            "page": 1,
+            "total_results": 1,
+            "total_pages": 1,
+            "results": [
+                {
+                    "media_id": "OL45368859M",
+                    "source": Sources.OPENLIBRARY.value,
+                    "media_type": MediaTypes.MANGA.value,
+                    "title": "Death Note, 1",
+                    "image": "https://example.com/death-note.jpg",
+                    "year": 2006,
+                },
+            ],
+        }
+        response = self.client.get(
+            reverse("search"),
+            {"media_type": "all", "q": "9788483570043"},
+        )
+        self.assertEqual(response.status_code, 200)
+        groups = {
+            group["media_type"]: group
+            for group in response.context["local_groups"]
+        }
+        titles = [
+            result["item"]["title"]
+            for result in groups[MediaTypes.MANGA.value]["results"]
+        ]
+        self.assertEqual(titles[0], "Death Note, 1")
+        self.assertIn("Death Note", titles)
