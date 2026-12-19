@@ -962,7 +962,7 @@ def get_manga_editions(title, user=None):
         return []
 
     title_hash = hashlib.sha256(normalize(title).encode()).hexdigest()
-    cache_key = f"manga_volumes_v6_{title_hash}"
+    cache_key = f"manga_volumes_v7_{title_hash}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
