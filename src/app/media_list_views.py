@@ -22,7 +22,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from app import cache_utils, helpers, history_cache
+from app import cache_utils, helpers, history_cache, image_cache
 from app.bulk_actions import build_bulk_action_data
 from app.columns import (
     resolve_column_config,
@@ -4189,6 +4189,7 @@ def media_list(request, media_type):
 
     context["is_pagination"] = False
     template_name = "app/media_list.html"
+    image_cache.schedule_library_warm()
 
     return render(request, template_name, context)
 

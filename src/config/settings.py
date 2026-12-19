@@ -2355,7 +2355,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     "warm_library_images": {
         "task": "Warm library images",
-        "schedule": crontab(minute="*/15"),
+        "schedule": crontab(minute="*/2"),
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

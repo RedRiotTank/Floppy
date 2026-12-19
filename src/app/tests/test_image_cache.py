@@ -43,6 +43,7 @@ class ImageCacheServiceTests(TestCase):
         self.settings_override = override_settings(FLOPPY_DATA_DIR=self.data_dir.name)
         self.settings_override.enable()
         cache.delete(image_cache.SETTING_CACHE_KEY)
+        cache.delete(image_cache.WARM_SCHEDULE_KEY)
         image_cache.set_enabled(False)
         self.user = get_user_model().objects.create_user(
             username="image-cache-owner",
@@ -67,6 +68,7 @@ class ImageCacheServiceTests(TestCase):
 
     def tearDown(self):
         cache.delete(image_cache.SETTING_CACHE_KEY)
+        cache.delete(image_cache.WARM_SCHEDULE_KEY)
         self.settings_override.disable()
         self.data_dir.cleanup()
 
@@ -253,6 +255,60 @@ class ImageCacheServiceTests(TestCase):
         self.assertTrue(image_cache._paths(library_url)[0].exists())
         self.assertFalse(image_cache._paths(other_url)[0].exists())
         self.assertEqual(fetch.call_count, 1)
+
+    def test_openlibrary_cover_redirect_to_archive_org_is_cached(self):
+        image_cache.set_enabled(True)
+        source_url = "https://covers.openlibrary.org/b/id/12811369-L.jpg"
+        self._track_image(source_url)
+        body = _png_bytes()
+        redirect = _response(
+            b"",
+            status_code=302,
+            **{
+                "Location": "https://ia600100.us.archive.org/view_archive.php?file=cover.jpg",
+                "Content-Type": "text/html",
+            },
+        )
+        image = _response(
+            body,
+            content_type="image/jpeg",
+            **{"Content-Length": str(len(body))},
+        )
+        with patch(
+            "app.image_cache.requests.get",
+            side_effect=[redirect, image],
+        ) as fetch:
+            response = self.client.get(
+                reverse(
+                    "image_cache",
+                    kwargs={"token": image_cache._token_for_url(source_url)},
+                ),
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), body)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertTrue(image_cache._paths(source_url)[0].exists())
+
+    def test_library_editorial_hosts_are_approved(self):
+        for url in (
+            "https://www.tebeosfera.com/T3content/img/T3_numeros/a.jpg",
+            "https://i1.whakoom.com/small/1c/3a/b9af.jpg",
+            "https://www.normaeditorial.com/upload/media/albumes/cover.jpeg",
+            "https://ia600100.us.archive.org/view_archive.php?file=cover.jpg",
+        ):
+            with self.subTest(url=url):
+                self.assertTrue(image_cache.is_approved_url(url))
+
+    def test_schedule_library_warm_queues_once_for_missing_images(self):
+        image_cache.set_enabled(True)
+        url = "https://image.tmdb.org/t/p/original/scheduled.jpg"
+        self._track_image(url)
+        with patch(
+            "app.tasks_library_images.warm_library_images_task.delay",
+        ) as delay:
+            self.assertTrue(image_cache.schedule_library_warm())
+            self.assertFalse(image_cache.schedule_library_warm())
+        delay.assert_called_once_with(limit=250)
 
     def test_api_renderer_rewrites_image_fields_without_changing_shape(self):
         image_cache.set_enabled(True)

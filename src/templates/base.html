@@ -23,6 +23,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-title" content="Floppy">
     <meta name="floppy-base-path" content="{% script_prefix %}">
+    <meta name="floppy-user-id" content="{% if user.is_authenticated %}{{ user.pk }}{% endif %}">
 
     <title>
       {% block title %}
@@ -839,6 +840,7 @@
       }
     </script>
     <script src="{% static 'js/mediaStatusDateHandler.js' %}{% get_static_file_mtime 'js/mediaStatusDateHandler.js' %}"></script>
+    <script src="{% static 'js/libraryLinkFilters.js' %}{% get_static_file_mtime 'js/libraryLinkFilters.js' %}"></script>
     <script src="{% static 'js/previousEntries.js' %}{% get_static_file_mtime 'js/previousEntries.js' %}"></script>
     <script src="{% static 'js/calendar.js' %}{% get_static_file_mtime 'js/calendar.js' %}"></script>
     <script src="{% static 'js/dateTimePicker.js' %}{% get_static_file_mtime 'js/dateTimePicker.js' %}"></script>

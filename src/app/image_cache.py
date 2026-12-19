@@ -74,6 +74,13 @@ APPROVED_IMAGE_HOST_SUFFIXES = (
     ".comics.org",
     ".mangabaka.org",
     ".screenscraper.fr",
+    # Open Library covers redirect to Internet Archive storage nodes.
+    ".archive.org",
+    # Spanish editorial catalogue hosts used by saved library editions.
+    ".whakoom.com",
+    ".tebeosfera.com",
+    ".normaeditorial.com",
+    ".listadomanga.es",
 )
 
 
@@ -405,6 +412,39 @@ def warm_library_images(*, limit=500, workers=4):
     }
 
 
+WARM_SCHEDULE_KEY = "image_cache:warm_scheduled"
+WARM_SCHEDULE_SECONDS = 90
+
+
+def schedule_library_warm(*, limit=250):
+    """Queue a background warm pass when a library image is still missing.
+
+    Called from library page views so entering a library starts downloading
+    missing artwork immediately instead of waiting for the beat schedule.
+    """
+    if not is_enabled():
+        return False
+    missing = False
+    for url in library_image_urls():
+        data_path, metadata_path = _paths(url)
+        if not (data_path.is_file() and _metadata(data_path, metadata_path) is not None):
+            missing = True
+            break
+    if not missing:
+        return False
+    if not cache.add(WARM_SCHEDULE_KEY, True, WARM_SCHEDULE_SECONDS):
+        return False
+    try:
+        from app.tasks_library_images import warm_library_images_task
+
+        warm_library_images_task.delay(limit=limit)
+    except Exception:  # noqa: BLE001 - cache warming must never fail a page
+        cache.delete(WARM_SCHEDULE_KEY)
+        logger.debug("Unable to schedule library image warming", exc_info=True)
+        return False
+    return True
+
+
 def rewrite_image_url(url, request=None):
     """Rewrite a library image URL to Floppy when caching is enabled."""
     if local_covers.is_local(url):
@@ -476,7 +516,13 @@ def _open_image_response(url):
                 return None, None
             response = requests.get(
                 _authenticated(current_url),
-                headers={"Accept": "image/*"},
+                headers={
+                    "Accept": "image/*",
+                    "User-Agent": (
+                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/125.0 Safari/537.36"
+                    ),
+                },
                 timeout=REQUEST_TIMEOUT,
                 stream=True,
                 allow_redirects=False,

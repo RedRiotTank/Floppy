@@ -25,6 +25,7 @@ from app import (
     credits,  # noqa: A004  # app.credits module, not the site builtin
     custom_metadata,
     helpers,
+    image_cache,
     manga_volumes,
     metadata_utils,
     physical_ownership,
@@ -2617,6 +2618,8 @@ def media_details(
         template,
         context,
     )
+    if not render_secondary_only:
+        image_cache.schedule_library_warm()
     # Log after render(): template tags (the sidebar props) run inside it, so
     # logging first reported a fast "complete" while the request still blocked.
     logger.info(

@@ -190,31 +190,6 @@
         }
       }
 
-      function restoreFiltersIfNeeded() {
-        if (hasPersistedParams()) {
-          return false;
-        }
-
-        try {
-          const savedQuery = window.localStorage.getItem(storageKey);
-          if (!savedQuery) {
-            return false;
-          }
-          if (!hasPersistedParams(`?${savedQuery}`)) {
-            return false;
-          }
-
-          window.location.replace(`${listPath}?${savedQuery}`);
-          return true;
-        } catch (error) {
-          return false;
-        }
-      }
-
-      if (restoreFiltersIfNeeded()) {
-        return;
-      }
-
       if (hasPersistedParams() && !isSavedView) {
         persistFilters(false);
       }
