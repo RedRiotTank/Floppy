@@ -100,9 +100,11 @@ class PreviousEntriesTests(TestCase):
             "action": "watch",
             "library_media_type": MediaTypes.SEASON.value,
         }
-        preview = self._preview("/episode_toggle", data)
+        preview = self._preview(reverse("episode_toggle"), data)
         self.assertTrue(preview["needs_prompt"])
         self.assertEqual(preview["count"], 1)
+        self.assertIn("earlier episode is missing", preview["message"])
+        self.assertNotIn("¿", preview["message"])
 
         def item_for(self, number, *args, **kwargs):
             return episode_items[int(number)]
@@ -133,16 +135,16 @@ class PreviousEntriesTests(TestCase):
             "episode_number": "4",
             "action": "watch",
         }
-        self.assertFalse(self._preview("/episode_toggle", base)["needs_prompt"])
+        self.assertFalse(self._preview(reverse("episode_toggle"), base)["needs_prompt"])
         self.assertFalse(
             self._preview(
-                "/episode_toggle",
+                reverse("episode_toggle"),
                 {**base, "action": "unwatch"},
             )["needs_prompt"],
         )
         self.assertFalse(
             self._preview(
-                "/episode_save",
+                reverse("episode_save"),
                 {**base, "instance_id": "42"},
             )["needs_prompt"],
         )
@@ -193,7 +195,7 @@ class PreviousEntriesTests(TestCase):
             "media_image": "",
             "physical_owned": "1",
         }
-        preview = self._preview("/toggle_manga_volume", payload)
+        preview = self._preview(reverse("toggle_manga_volume"), payload)
         self.assertTrue(preview["needs_prompt"])
         self.assertEqual(preview["count"], 2)
 
@@ -291,9 +293,11 @@ class PreviousEntriesTests(TestCase):
             "total_count": "3",
             "physical_owned": "1",
         }
-        preview = self._preview("/toggle_comic_issue_ownership", payload)
+        preview = self._preview(reverse("toggle_comic_issue_ownership"), payload)
         self.assertTrue(preview["needs_prompt"])
         self.assertEqual(preview["count"], 2)
+        self.assertEqual(preview["target_label"], "Issue #3")
+        self.assertTrue(preview["confirm_label"].startswith("Yes, mark 2 earlier issues"))
 
         response = self.client.post(
             reverse("toggle_comic_issue_ownership") + "?next=/",
@@ -319,7 +323,7 @@ class PreviousEntriesTests(TestCase):
 
         self.client.force_login(self.user)
         payload = self._preview(
-            "/toggle_manga_volume",
+            reverse("toggle_manga_volume"),
             {"physical_owned": "0", "number": "3", "edition": "x"},
         )
         self.assertFalse(payload["needs_prompt"])

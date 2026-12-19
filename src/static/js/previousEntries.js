@@ -7,7 +7,7 @@
   if (window.__floppyPreviousEntriesBound) return;
   window.__floppyPreviousEntriesBound = true;
 
-  const RELEVANT = /(?:^|\/)(episode_toggle|episode_save|toggle_manga_volume|toggle_comic_issue_ownership)\/?$/;
+  const RELEVANT = /(?:^|\/)(episode_toggle|episode_save|toggle_manga_volume|toggle_comic_issue_ownership|manga\/volume|comics\/issue\/ownership)\/?$/;
   let activePrompt = null;
 
   function basePath() {
@@ -109,7 +109,7 @@
     ].join(";");
     const title = document.createElement("h2");
     title.id = "floppy-previous-entry-title";
-    title.textContent = "Marcar anteriores";
+    title.textContent = "Mark earlier entries";
     title.style.cssText = "margin:0 0 10px;font-size:1.15rem;font-weight:700;line-height:1.3;";
     const message = document.createElement("p");
     message.style.cssText = "margin:0 0 20px;font-size:0.925rem;line-height:1.5;color:var(--color-text-secondary,#d4d4d8);";
@@ -142,9 +142,9 @@
       activePrompt = null;
     }
     const modal = buildModal();
-    modal.message.textContent = preview.message || "¿Quieres marcar también todos los anteriores?";
-    modal.only.textContent = preview.only_label || "No, solo este";
-    modal.all.textContent = preview.confirm_label || "Sí, marcar anteriores";
+    modal.message.textContent = preview.message || "Do you want to mark all earlier entries too?";
+    modal.only.textContent = preview.only_label || "No, only this one";
+    modal.all.textContent = preview.confirm_label || "Yes, mark earlier entries";
     modal.overlay.style.display = "flex";
     return new Promise(resolve => {
       let settled = false;

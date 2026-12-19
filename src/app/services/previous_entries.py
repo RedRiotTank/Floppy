@@ -245,42 +245,54 @@ def _comic_previous_targets(user, data):
 def _preview_payload(kind, singular, count, target_label):
     if not count:
         return {"needs_prompt": False}
-    noun = {
-        "episodes": "episodios",
-        "volumes": "tomos",
-        "issues": "números",
-    }.get(kind, "elementos")
+    nouns = {
+        "episodes": ("episode", "episodes"),
+        "volumes": ("volume", "volumes"),
+        "issues": ("issue", "issues"),
+    }
+    one, many = nouns.get(kind, (singular, singular + "s"))
+    noun = one if count == 1 else many
+    verb = "is" if count == 1 else "are"
     return {
         "needs_prompt": True,
         "kind": kind,
         "count": count,
         "target_label": target_label,
+        "title": "Mark earlier entries",
         "message": (
-            f"Has marcado {target_label}, pero te faltan {count} {noun} anteriores. "
-            f"¿Quieres marcar también todos los anteriores?"
+            f"You marked {target_label}, but {count} earlier {noun} {verb} missing. "
+            f"Do you want to mark all earlier {noun} too?"
         ),
-        "confirm_label": f"Sí, marcar los {count} anteriores",
-        "only_label": "No, solo este",
+        "confirm_label": f"Yes, mark {count} earlier {noun}",
+        "only_label": "No, only this one",
     }
 
 
 def preview(user, endpoint, data):
     """Return whether marking the target should prompt for earlier entries."""
-    action = str(endpoint or "").split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+    path = str(endpoint or "").split("?", 1)[0].rstrip("/")
+    action = path.rsplit("/", 1)[-1]
+    is_episode_toggle = action == "episode_toggle"
+    is_episode_save = action == "episode_save"
+    is_manga_volume = action == "toggle_manga_volume" or path.endswith("/manga/volume")
+    is_comic_issue = (
+        action == "toggle_comic_issue_ownership"
+        or path.endswith("/comics/issue/ownership")
+    )
     if not user or not getattr(user, "is_authenticated", False):
         return {"needs_prompt": False}
-    if action == "episode_toggle":
+    if is_episode_toggle:
         if str(data.get("action") or "watch").lower() == "unwatch":
             return {"needs_prompt": False}
         numbers = _episode_previous_numbers(user, data)
         episode_number = _int(data.get("episode_number"))
         return _preview_payload(
             "episodes",
-            "episodio",
+            "episode",
             len(numbers),
-            f"el episodio {episode_number}",
+            f"Episode {episode_number}",
         )
-    if action == "episode_save":
+    if is_episode_save:
         if data.get("instance_id"):
             return {"needs_prompt": False}
         status = str(data.get("status") or Status.COMPLETED.value)
@@ -290,27 +302,27 @@ def preview(user, endpoint, data):
         episode_number = _int(data.get("episode_number"))
         return _preview_payload(
             "episodes",
-            "episodio",
+            "episode",
             len(numbers),
-            f"el episodio {episode_number}",
+            f"Episode {episode_number}",
         )
-    if action == "toggle_manga_volume":
+    if is_manga_volume:
         numbers = _manga_previous_numbers(user, data)
         number = _int(data.get("number"))
         return _preview_payload(
             "volumes",
-            "tomo",
+            "volume",
             len(numbers),
-            f"el tomo {number}",
+            f"Volume {number}",
         )
-    if action == "toggle_comic_issue_ownership":
+    if is_comic_issue:
         targets = _comic_previous_targets(user, data)
         number = data.get("issue_number") or ""
         return _preview_payload(
             "issues",
-            "número",
+            "issue",
             len(targets),
-            f"el número {number}",
+            f"Issue #{number}",
         )
     return {"needs_prompt": False}
 
