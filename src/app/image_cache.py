@@ -46,6 +46,7 @@ APPROVED_IMAGE_HOSTS = frozenset(
         "images.igdb.com",
         "t.vndb.org",
         "covers.openlibrary.org",
+        "archive.org",
         "assets.hardcover.app",
         "comicvine.gamespot.com",
         "cf.geekdo-images.com",

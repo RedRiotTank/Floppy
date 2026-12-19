@@ -265,7 +265,7 @@ class ImageCacheServiceTests(TestCase):
             b"",
             status_code=302,
             **{
-                "Location": "https://ia600100.us.archive.org/view_archive.php?file=cover.jpg",
+                "Location": "https://archive.org/download/l_covers/cover.jpg",
                 "Content-Type": "text/html",
             },
         )
@@ -294,6 +294,7 @@ class ImageCacheServiceTests(TestCase):
             "https://www.tebeosfera.com/T3content/img/T3_numeros/a.jpg",
             "https://i1.whakoom.com/small/1c/3a/b9af.jpg",
             "https://www.normaeditorial.com/upload/media/albumes/cover.jpeg",
+            "https://archive.org/download/l_covers/cover.jpg",
             "https://ia600100.us.archive.org/view_archive.php?file=cover.jpg",
         ):
             with self.subTest(url=url):
