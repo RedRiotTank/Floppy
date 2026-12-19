@@ -48,7 +48,7 @@ from app.models import (
 )
 from app.providers import services
 from app.request_timing import boundary
-from app.services import metadata_resolution, rewatch_actions
+from app.services import metadata_resolution, previous_entries, rewatch_actions
 from app.services.episode_coordinates import (
     InvalidEpisodeCoordinateError,
     cleanup_episode_history_for_route,
@@ -1471,6 +1471,12 @@ def episode_save(request):
         except fork_services_episode.EpisodeWatchConflictError as error:
             return HttpResponse(error.code, status=409)
         episode = result.episode
+        if previous_entries.choice_from_request(request) == previous_entries.CHOICE_ALL:
+            previous_entries.mark_previous_episodes(
+                related_season,
+                episode_number,
+                when=form.cleaned_data.get("end_date") or timezone.now(),
+            )
     if episode_instance and hasattr(related_season, "_episode_stats_cache"):
         delattr(related_season, "_episode_stats_cache")
     if episode_instance:
@@ -1516,6 +1522,8 @@ def episode_save(request):
             episode_number=episode_number,
             next_path=next_path,
         )
+        if not episode_instance and previous_entries.choice_from_request(request) == previous_entries.CHOICE_ALL:
+            response["HX-Refresh"] = "true"
         next_watch_operation_id = str(uuid4())
         response["HX-Trigger"] = json.dumps(
             {
@@ -1676,6 +1684,7 @@ def episode_toggle(request):
     page_library = _page_library_media_type(next_path)
     collection_entry = None
 
+    marked_previous = 0
     if action == "watch":
         try:
             resolve_episode_coordinate(
@@ -1707,6 +1716,13 @@ def episode_toggle(request):
         except ValidationError:
             return HttpResponseBadRequest("Invalid watch operation.")
         episode = result.episode
+        marked_previous = 0
+        if previous_entries.choice_from_request(request) == previous_entries.CHOICE_ALL:
+            marked_previous = previous_entries.mark_previous_episodes(
+                related_season,
+                episode_number,
+                when=episode.end_date or timezone.now(),
+            )
         related_season._invalidate_episode_stats()
         related_season._sync_status_after_episode_change()
         cache_utils.clear_library_view_caches(
@@ -1731,6 +1747,8 @@ def episode_toggle(request):
             user=request.user,
         ).select_related("item").first()
         message = f"Marked episode {episode_number} watched."
+        if marked_previous:
+            message += f" Also marked {marked_previous} previous episode(s) watched."
     else:
         related_season = metadata_resolution.find_tracked_season(
             request.user,
@@ -1811,6 +1829,8 @@ def episode_toggle(request):
             "showToast": {"message": message, "type": "success"},
         },
     )
+    if marked_previous:
+        response["HX-Refresh"] = "true"
     response["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response["Pragma"] = "no-cache"
     response["Expires"] = "0"

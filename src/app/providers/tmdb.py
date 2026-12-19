@@ -7,6 +7,7 @@ import redis
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 from django.utils import timezone
 from django.utils.html import strip_tags
 
@@ -466,7 +467,7 @@ def search(media_type, query, page, language=None):
         f"search_{Sources.TMDB.value}_{media_type}_{query}_{page}"
         f"{_language_suffix(language)}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         url = f"{base_url}/search/{media_type}"
@@ -514,7 +515,7 @@ def search(media_type, query, page, language=None):
             results,
         )
 
-        cache.set(cache_key, data, SEARCH_CACHE_TIMEOUT)
+        cache_policy.set(cache_key, data, SEARCH_CACHE_TIMEOUT)
 
     return data
 

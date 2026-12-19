@@ -83,7 +83,7 @@ class SignupViewTests(TestCase):
                 "password2": "SuperSecret123!",
             },
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 404)
         self.assertFalse(get_user_model().objects.exists())
         self.assertFalse(auth.get_user(self.client).is_authenticated)
 

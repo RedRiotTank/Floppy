@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.models import MediaTypes, Sources
@@ -34,7 +35,7 @@ def search(query, page):
     cache_key = (
         f"search_{Sources.OPENLIBRARY.value}_{MediaTypes.BOOK.value}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         def fetch_response(search_query):
@@ -96,7 +97,7 @@ def search(query, page):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
     return data
 
 
@@ -341,7 +342,7 @@ def _edition_score(record, query_tokens):
 def search_editions(query, page, media_type):
     """Search Open Library editions for manga/comic library routes."""
     cache_key = f"openlibrary_edition_search_v1_{media_type}_{query}_{page}"
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     if cached is not None:
         return cached
 
@@ -349,11 +350,11 @@ def search_editions(query, page, media_type):
     if barcode and barcode.get("kind") == "isbn":
         exact = isbn_search_result(barcode["isbn"], media_type)
         result = exact or helpers.format_search_response(page, settings.PER_PAGE, 0, [])
-        cache.set(cache_key, result, 60 * 60)
+        cache_policy.set(cache_key, result, 60 * 60)
         return result
     if barcode and barcode.get("kind") == "issn":
         result = helpers.format_search_response(page, settings.PER_PAGE, 0, [])
-        cache.set(cache_key, result, 60 * 60)
+        cache_policy.set(cache_key, result, 60 * 60)
         return result
 
     fields = (
@@ -423,7 +424,7 @@ def search_editions(query, page, media_type):
     offset = (max(1, int(page or 1)) - 1) * per_page
     page_items = ordered[offset : offset + per_page]
     result = helpers.format_search_response(page, per_page, len(ordered), page_items)
-    cache.set(cache_key, result, 60 * 60)
+    cache_policy.set(cache_key, result, 60 * 60)
     return result
 
 

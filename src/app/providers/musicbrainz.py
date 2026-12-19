@@ -11,6 +11,7 @@ from urllib.parse import quote
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.log_safety import exception_summary
@@ -506,7 +507,7 @@ def _search_cache_key(query, page, skip_cover_art):
 
 def cached_search(query, page=1, skip_cover_art=False):
     """Return a stored ``search`` result without calling MusicBrainz, else None."""
-    return cache.get(_search_cache_key(query, page, skip_cover_art)) or None
+    return cache_policy.get(_search_cache_key(query, page, skip_cover_art)) or None
 
 
 def search(query, page=1, skip_cover_art=False):
@@ -518,7 +519,7 @@ def search(query, page=1, skip_cover_art=False):
         skip_cover_art: If True, skip fetching cover art (faster)
     """
     cache_key = _search_cache_key(query, page, skip_cover_art)
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     if cached:
         return cached
 
@@ -618,7 +619,7 @@ def search(query, page=1, skip_cover_art=False):
         results=results,
     )
 
-    cache.set(cache_key, data, 60 * 60 * 24)  # Cache for 24 hours
+    cache_policy.set(cache_key, data, 60 * 60 * 24)  # Cache for 24 hours
     return data
 
 
@@ -893,7 +894,7 @@ def get_genre_parents(genre_name: str, *, max_depth: int = 3) -> list[str]:
 def search_artists(query, page=1):
     """Search for artists on MusicBrainz."""
     cache_key = f"musicbrainz_artist_search_{query.lower()}_p{page}"
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     # Reuse cached hits, but allow a re-query when the previous result was empty
     # so we can benefit from new fallback search logic.
     if cached and cached.get("results"):
@@ -984,7 +985,7 @@ def search_artists(query, page=1):
             }
         )
 
-    cache.set(cache_key, data, 60 * 60 * 24)
+    cache_policy.set(cache_key, data, 60 * 60 * 24)
     return data
 
 
@@ -999,7 +1000,7 @@ def search_releases(query, page=1, skip_cover_art=False):
     cache_key = f"musicbrainz_release_search_{query.lower()}_p{page}"
     if skip_cover_art:
         cache_key += "_no_art"
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     if cached:
         return cached
 
@@ -1064,7 +1065,7 @@ def search_releases(query, page=1, skip_cover_art=False):
         "results": results,
     }
 
-    cache.set(cache_key, data, 60 * 60 * 24)
+    cache_policy.set(cache_key, data, 60 * 60 * 24)
     return data
 
 
@@ -1585,7 +1586,7 @@ def search_combined(query, page=1):
     First page returns artists/albums while image files load client-side.
     """
     cache_key = f"musicbrainz_combined_search_{query.lower()}_p{page}"
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     if cached:
         return cached
 
@@ -1646,5 +1647,5 @@ def search_combined(query, page=1):
             "tracks": track_results,
         }
 
-    cache.set(cache_key, data, 60 * 60 * 24)
+    cache_policy.set(cache_key, data, 60 * 60 * 24)
     return data

@@ -194,6 +194,9 @@ from app.tasks_discover import (  # noqa: E402
 from app.tasks_editorial_collections import (  # noqa: E402
     refresh_editorial_collections_task,  # noqa: F401
 )
+from app.tasks_library_images import (  # noqa: E402
+    warm_library_images_task,  # noqa: F401
+)
 from app.tasks_episode import (  # noqa: E402
     populate_episode_runtime_data,
     populate_episode_runtime_queue,

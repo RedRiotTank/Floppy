@@ -9,6 +9,7 @@ import logging
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers
 from app.models import MediaTypes, Sources
@@ -38,14 +39,14 @@ def search(query, page):
     cache_key = (
         f"search_{Sources.BGG.value}_{MediaTypes.BOARDGAME.value}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         # Cache search results separately so page changes don't re-query BGG
         search_results_cache_key = (
             f"search_results_{Sources.BGG.value}_{MediaTypes.BOARDGAME.value}_{query}"
         )
-        all_results = cache.get(search_results_cache_key)
+        all_results = cache_policy.get(search_results_cache_key)
 
         if all_results is None:
             try:
@@ -73,7 +74,7 @@ def search(query, page):
                         }
                     )
 
-            cache.set(search_results_cache_key, all_results)
+            cache_policy.set(search_results_cache_key, all_results)
 
         # Client-side pagination
         total_results = len(all_results)
@@ -102,7 +103,7 @@ def search(query, page):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

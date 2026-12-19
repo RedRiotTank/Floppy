@@ -8,6 +8,7 @@ from urllib.parse import quote_plus, urlparse
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 from django.utils import timezone
 
 from app import helpers
@@ -312,7 +313,7 @@ def search(query, page, user=None):
         f"search_{IGDB_SEARCH_CACHE_VERSION}_{Sources.IGDB.value}_"
         f"{MediaTypes.GAME.value}_{normalized_query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         access_token = get_access_token(user=user)
@@ -365,7 +366,7 @@ def search(query, page, user=None):
                     query,
                 )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

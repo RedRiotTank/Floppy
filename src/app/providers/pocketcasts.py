@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.models import MediaTypes, Sources
@@ -154,7 +155,7 @@ def _merge_directory_matches(query, itunes_items):
 def search(query, page):
     """Search for podcasts using iTunes API."""
     cache_key = f"search_v2_{Sources.POCKETCASTS.value}_{MediaTypes.PODCAST.value}_{query}_{page}"
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         # iTunes ignores `offset` for podcasts (every page came back identical,
@@ -226,7 +227,7 @@ def search(query, page):
             results[offset : offset + per_page],
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
     return data
 
 

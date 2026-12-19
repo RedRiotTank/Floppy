@@ -293,7 +293,8 @@ class SchemaUpgradeTests(StatisticsSyncTestCase):
             "album_artist_name": "Artist",
         }))
         self.assertEqual(_podcast_href({"show_id": 3}), "/podcast/show/3/")
-        self.assertTrue(app_tags.image_url("https://image.tmdb.org/a.jpg").startswith("/image-cache/"))
+        with patch("app.image_cache.is_library_image_url", return_value=True):
+            self.assertTrue(app_tags.image_url("https://image.tmdb.org/a.jpg").startswith("/image-cache/"))
         # A reading author with a person page (the authors ranking).
         self.assertEqual(
             _author_profile({"source": "openlibrary", "person_id": "OL1A", "name": "Ann Leckie"})["href"],

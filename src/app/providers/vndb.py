@@ -8,6 +8,7 @@ import re
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.models import MediaTypes, Sources
@@ -134,7 +135,7 @@ def search(query, page):
         f"search_{Sources.VNDB.value}_{MediaTypes.GAME.value}_"
         f"nsfw_{settings.VNDB_NSFW}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         response = _query(
@@ -153,7 +154,7 @@ def search(query, page):
             response["count"],
             [_row(entry) for entry in response["results"]],
         )
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

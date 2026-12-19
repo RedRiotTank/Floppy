@@ -4,6 +4,7 @@ import logging
 
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.models import MediaTypes, Sources
@@ -62,7 +63,7 @@ def search(query, page):
     cache_key = (
         f"search_{Sources.GPODDER.value}_{MediaTypes.PODCAST.value}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
     if data is not None:
         return data
 
@@ -76,5 +77,5 @@ def search(query, page):
         len(all_results),
         results,
     )
-    cache.set(cache_key, data)
+    cache_policy.set(cache_key, data)
     return data

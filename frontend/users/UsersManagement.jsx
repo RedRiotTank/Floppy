@@ -72,6 +72,11 @@ const defaultLabels = {
   removeSuperuser: 'Remove superuser',
   resetPassword: 'Set password',
   deleteUser: 'Delete',
+  editUser: 'Edit',
+  editTitle: 'Edit user',
+  editCopy: 'Update the username and email address for {username}.',
+  saveUser: 'Save changes',
+  userUpdatedStatus: 'User updated.',
   deleteTitle: 'Delete user?',
   deleteCopy: 'This permanently deletes {username} and all of their tracked media, history, ratings, lists and settings. This cannot be undone.',
   cancel: 'Cancel',
@@ -155,7 +160,29 @@ function PasswordDialog({ open, title, copy, value, label, saveLabel, cancelLabe
   </Modal>;
 }
 
-function UserRow({ member, labels, palette, busy, sessionRequired, onToggle, onPassword, onDelete }) {
+function EditUserDialog({ open, title, copy, username, email, usernameLabel, emailLabel,
+  saveLabel, cancelLabel, busy, error, onUsername, onEmail, onSave, onCancel, palette }) {
+  return <Modal transparent visible={open} animationType="fade" accessibilityViewIsModal onRequestClose={onCancel}>
+    <View style={[styles.overlay, { backgroundColor: palette.overlay }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={cancelLabel} onPress={onCancel} style={styles.backdrop} />
+      <View style={[styles.dialog, { borderColor: palette.border, backgroundColor: palette.surface }]}>
+        <Text role="heading" aria-level={2} style={[styles.dialogTitle, { color: palette.text }]}>{title}</Text>
+        <Text style={[styles.dialogCopy, { color: palette.textSecondary }]}>{copy}</Text>
+        <TextField id="managed-user-edit-username" label={usernameLabel} value={username}
+          onChangeText={onUsername} autoComplete="off" palette={palette} />
+        <TextField id="managed-user-edit-email" label={emailLabel} type="email" value={email}
+          onChangeText={onEmail} autoComplete="off" palette={palette} />
+        {error ? <Text accessibilityRole="alert" style={[styles.dialogCopy, { color: palette.danger }]}>{error}</Text> : null}
+        <View style={styles.dialogActions}>
+          <Button label={cancelLabel} tone="surface" disabled={busy} onPress={onCancel} palette={buttonPalette} />
+          <Button label={saveLabel} busy={busy} disabled={busy || !username.trim()} onPress={onSave} palette={buttonPalette} />
+        </View>
+      </View>
+    </View>
+  </Modal>;
+}
+
+function UserRow({ member, labels, palette, busy, sessionRequired, onToggle, onPassword, onEdit, onDelete }) {
   const rowBusy = busy.startsWith(`${member.id}:`);
   return <View style={[styles.row, { backgroundColor: palette.surfaceStrong, borderRadius: palette.radius }]}>
     <View style={styles.rowTop}>
@@ -178,6 +205,8 @@ function UserRow({ member, labels, palette, busy, sessionRequired, onToggle, onP
       </Text>
     </View>
     <View style={styles.actions}>
+      <Button label={labels.editUser} tone="surface" disabled={sessionRequired || rowBusy}
+        onPress={() => onEdit(member)} palette={buttonPalette} />
       <Button label={member.isActive ? labels.deactivate : labels.activate}
         tone="surface" disabled={sessionRequired || rowBusy || member.isSelf}
         onPress={() => onToggle(member, 'isActive')} palette={buttonPalette} />
@@ -210,6 +239,10 @@ export function UsersManagement({ initialUsers = [], labels: suppliedLabels = {}
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [passwordValue, setPasswordValue] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [editTarget, setEditTarget] = useState(null);
+  const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editError, setEditError] = useState('');
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -274,6 +307,26 @@ export function UsersManagement({ initialUsers = [], labels: suppliedLabels = {}
       setPasswordValue('');
       setPasswordError('');
       setNotice(labels.passwordStatus);
+    });
+  }
+
+  function openEdit(member) {
+    setEditTarget(member);
+    setEditUsername(member.username || '');
+    setEditEmail(member.email || '');
+    setEditError('');
+    setError('');
+  }
+
+  function saveEdit() {
+    if (!editTarget) return;
+    run(`${editTarget.id}:edit`, () => actions.update(editTarget.id, {
+      username: editUsername,
+      email: editEmail,
+    }), result => {
+      if (result.user) replaceMember(result.user);
+      setEditTarget(null);
+      setNotice(labels.userUpdatedStatus);
     });
   }
 
@@ -350,9 +403,20 @@ export function UsersManagement({ initialUsers = [], labels: suppliedLabels = {}
       </View>
       {filtered.length ? filtered.map(member => <UserRow key={member.id} member={member}
         labels={labels} palette={palette} busy={busy} sessionRequired={sessionRequired}
-        onToggle={toggle} onPassword={openPassword} onDelete={openDelete} />)
+        onToggle={toggle} onPassword={openPassword} onEdit={openEdit} onDelete={openDelete} />)
         : <Text style={[styles.copy, { color: palette.textMuted }]}>{rows.length ? labels.empty : labels.noUsers}</Text>}
     </Panel>
+
+    <EditUserDialog open={Boolean(editTarget)} title={labels.editTitle}
+      copy={fill(labels.editCopy, { username: editTarget ? editTarget.username : '' })}
+      username={editUsername} email={editEmail}
+      usernameLabel={labels.username} emailLabel={labels.email}
+      saveLabel={labels.saveUser} cancelLabel={labels.cancel}
+      busy={busy === `${editTarget && editTarget.id}:edit`}
+      error={editTarget ? editError || error : ''}
+      onUsername={value => { setEditUsername(value); setEditError(''); }}
+      onEmail={value => { setEditEmail(value); setEditError(''); }}
+      onSave={saveEdit} onCancel={() => setEditTarget(null)} palette={palette} />
 
     <ConfirmDialog open={Boolean(deleteTarget)} title={labels.deleteTitle}
       copy={fill(labels.deleteCopy, { username: deleteTarget ? deleteTarget.username : '' })}

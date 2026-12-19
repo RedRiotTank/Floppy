@@ -8,6 +8,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from app import helpers
+from app.services import previous_entries
 from app.models import Item, Manga, MangaVolume, MediaTypes, Sources, Status
 from app.ownership_fragments import normalized_ownership_counts, render_ownership_oob
 
@@ -84,6 +85,23 @@ def toggle_manga_volume(request):
             "physical_owned": physical_owned,
         },
     )
+    marked_previous = 0
+    previous_owned_count = None
+    previous_total_count = None
+    if (
+        physical_owned
+        and previous_entries.choice_from_request(request)
+        == previous_entries.CHOICE_ALL
+    ):
+        (
+            marked_previous,
+            previous_owned_count,
+            previous_total_count,
+        ) = previous_entries.mark_previous_manga_volumes(
+            request.user,
+            request.POST,
+            manga=manga,
+        )
     if request.headers.get("HX-Request") != "true":
         return helpers.redirect_back(request)
 
@@ -98,6 +116,10 @@ def toggle_manga_volume(request):
         if total_raw.isdigit()
         else int(getattr(manga, "physical_total_count", 0) or 0)
     )
+    if previous_owned_count is not None:
+        owned_count = previous_owned_count
+    if previous_total_count is not None:
+        total_count = max(total_count, previous_total_count)
     owned_count, total_count, missing_count, _state = normalized_ownership_counts(
         owned_count,
         total_count or owned_count,
@@ -139,7 +161,7 @@ def toggle_manga_volume(request):
         },
         request=request,
     )
-    return HttpResponse(
+    response = HttpResponse(
         card_html
         + render_ownership_oob(
             request,
@@ -149,6 +171,9 @@ def toggle_manga_volume(request):
             total_count,
         ),
     )
+    if marked_previous:
+        response["HX-Refresh"] = "true"
+    return response
 
 
 @require_POST

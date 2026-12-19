@@ -13,6 +13,7 @@ from rest_framework.request import Request
 
 from api.renderers import ImageCacheJSONRenderer
 from app import image_cache
+from app.models import Item, MediaTypes, Movie, Sources, Status
 
 
 def _png_bytes():
@@ -36,11 +37,33 @@ class ImageCacheServiceTests(TestCase):
     """Exercise URL policy, disk storage, endpoint headers, and cleanup."""
 
     def setUp(self):
+        from django.contrib.auth import get_user_model
+
         self.data_dir = tempfile.TemporaryDirectory()
         self.settings_override = override_settings(FLOPPY_DATA_DIR=self.data_dir.name)
         self.settings_override.enable()
         cache.delete(image_cache.SETTING_CACHE_KEY)
         image_cache.set_enabled(False)
+        self.user = get_user_model().objects.create_user(
+            username="image-cache-owner",
+            password="test-pass-123",
+        )
+
+    def _track_image(self, url, *, media_id=None):
+        """Create a saved movie whose artwork makes ``url`` a library image."""
+        item = Item.objects.create(
+            media_id=media_id or f"poster-{abs(hash(url))}",
+            source=Sources.MANUAL.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Saved Movie",
+            image=url,
+        )
+        Movie.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.COMPLETED.value,
+        )
+        return item
 
     def tearDown(self):
         cache.delete(image_cache.SETTING_CACHE_KEY)
@@ -51,6 +74,7 @@ class ImageCacheServiceTests(TestCase):
         image_cache.set_enabled(True)
         request = RequestFactory().get("/api/v1/info/")
         approved = "https://image.tmdb.org/t/p/w500/poster.jpg?x=1"
+        self._track_image(approved)
 
         rewritten = image_cache.rewrite_image_url(approved, request=request)
 
@@ -66,9 +90,27 @@ class ImageCacheServiceTests(TestCase):
         ):
             self.assertEqual(image_cache.rewrite_image_url(value, request), value)
 
+    def test_search_only_images_are_not_rewritten_or_cached(self):
+        image_cache.set_enabled(True)
+        search_url = "https://image.tmdb.org/t/p/w500/search-only.jpg"
+
+        self.assertEqual(
+            image_cache.rewrite_image_url(search_url),
+            search_url,
+        )
+        token = image_cache._token_for_url(search_url)
+        with patch("app.image_cache.requests.get") as fetch:
+            response = self.client.get(
+                reverse("image_cache", kwargs={"token": token}),
+            )
+        self.assertEqual(response.status_code, 404)
+        fetch.assert_not_called()
+        self.assertEqual(image_cache.cache_stats()["count"], 0)
+
     def test_anonymous_miss_fetches_once_then_hit_returns_cache_headers(self):
         image_cache.set_enabled(True)
         source_url = "https://image.tmdb.org/t/p/original/poster.jpg"
+        self._track_image(source_url)
         token = image_cache._token_for_url(source_url)
         body = _png_bytes()
         response = _response(body, **{"Content-Length": str(len(body))})
@@ -91,6 +133,7 @@ class ImageCacheServiceTests(TestCase):
 
     def test_disabled_cache_serves_existing_files_but_does_not_download(self):
         source_url = "https://image.tmdb.org/t/p/original/poster.jpg"
+        self._track_image(source_url)
         token = image_cache._token_for_url(source_url)
         body = _png_bytes()
         image_cache.set_enabled(True)
@@ -137,6 +180,7 @@ class ImageCacheServiceTests(TestCase):
         )
 
         source_url = "https://image.tmdb.org/t/p/original/unsafe.jpg"
+        self._track_image(source_url)
         token = image_cache._token_for_url(source_url)
         redirect = _response(
             b"",
@@ -164,6 +208,8 @@ class ImageCacheServiceTests(TestCase):
             "https://image.tmdb.org/t/p/original/old.jpg",
             "https://image.tmdb.org/t/p/original/recent.jpg",
         ]
+        for url in urls:
+            self._track_image(url)
         with patch(
             "app.image_cache.requests.get",
             side_effect=[
@@ -191,6 +237,23 @@ class ImageCacheServiceTests(TestCase):
         self.assertFalse(old_data.exists())
         self.assertTrue(image_cache._paths(urls[1])[0].exists())
 
+
+    def test_warm_library_images_downloads_only_library_artwork(self):
+        image_cache.set_enabled(True)
+        library_url = "https://image.tmdb.org/t/p/original/warm-library.jpg"
+        other_url = "https://image.tmdb.org/t/p/original/search-only-warm.jpg"
+        self._track_image(library_url)
+        body = _png_bytes()
+        with patch(
+            "app.image_cache.requests.get",
+            return_value=_response(body, **{"Content-Length": str(len(body))}),
+        ) as fetch:
+            stats = image_cache.warm_library_images(limit=50, workers=1)
+        self.assertEqual(stats["warmed"], 1)
+        self.assertTrue(image_cache._paths(library_url)[0].exists())
+        self.assertFalse(image_cache._paths(other_url)[0].exists())
+        self.assertEqual(fetch.call_count, 1)
+
     def test_api_renderer_rewrites_image_fields_without_changing_shape(self):
         image_cache.set_enabled(True)
         request = Request(RequestFactory().get("/api/v1/info/"))
@@ -198,6 +261,7 @@ class ImageCacheServiceTests(TestCase):
             "image": "https://image.tmdb.org/t/p/w500/poster.jpg",
             "nested": [{"image_url": "https://example.com/manual.jpg"}],
         }
+        self._track_image(payload["image"])
 
         rendered = ImageCacheJSONRenderer().render(
             payload,

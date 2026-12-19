@@ -22,7 +22,7 @@ from requests.adapters import HTTPAdapter
 from requests_ratelimiter import LimiterAdapter, LimiterSession
 from urllib3.util.retry import Retry
 
-from app import config, helpers, identifiers, request_timing
+from app import cache_policy, config, helpers, identifiers, request_timing
 from app.helpers import seconds_to_hm
 from app.log_safety import exception_summary, mapping_keys
 from app.models import Item, MediaTypes, Sources, Video
@@ -1931,7 +1931,35 @@ def search(
     user=None,
     language=None,
 ):
-    """Search for media based on the query and return the results."""
+    """Search for media based on the query without persisting search results.
+
+    Searches are deliberately not cached: only data tied to items a user
+    actually saved in a library should be kept in memory or on disk.
+    """
+    with cache_policy.bypass_search_cache():
+        return _search_impl(
+            media_type,
+            query,
+            page,
+            source=source,
+            limit=limit,
+            offset=offset,
+            user=user,
+            language=language,
+        )
+
+
+def _search_impl(
+    media_type,
+    query,
+    page,
+    source=None,
+    limit=None,
+    offset=None,
+    user=None,
+    language=None,
+):
+    """Run a provider search; the caller controls the search cache policy."""
     if source == Sources.MANUAL.value:
         return manual.search(
             media_type,

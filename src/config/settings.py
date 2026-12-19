@@ -72,6 +72,10 @@ REDIS_PREFIX = config("REDIS_PREFIX", default=None)
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Shared with the background SQLite verifier, which runs without Django.
 FLOPPY_DATA_DIR, FLOPPY_DB_PATH = resolve_data_paths(config, BASE_DIR)
+FLOPPY_IMAGE_CACHE_DIR = config(
+    "FLOPPY_IMAGE_CACHE_DIR",
+    default="",
+)
 DOCKER_SECRETS_DIR = Path("/run/secrets")
 
 
@@ -1897,6 +1901,8 @@ CELERY_TASK_ROUTES = {
     "Cleanup task results": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Repair Celery broker bindings": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Cleanup image cache": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
+    "Warm library images": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
+    "Refresh editorial collections": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Purge expired Discover caches": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Write database snapshot": {"priority": CELERY_TASK_PRIORITY_BACKGROUND},
     "Optimize database planner statistics": {
@@ -2346,6 +2352,10 @@ CELERY_BEAT_SCHEDULE = {
     "refresh_editorial_collections": {
         "task": "Refresh editorial collections",
         "schedule": crontab(hour=5, minute=45),  # daily, after provider updates
+    },
+    "warm_library_images": {
+        "task": "Warm library images",
+        "schedule": crontab(minute="*/15"),
     },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",

@@ -61,7 +61,7 @@
           <h3 class="text-base font-medium">{% translate "External Image Caching" %}</h3>
         </div>
         <p class="text-[var(--color-text-muted)] mb-4 text-sm">
-          {% translate "Proxy artwork from approved metadata providers through Floppy so browsers and API clients do not need direct access to those providers. Cached images use disk space and are removed automatically after 30 days without access." %}
+          {% translate "Cache only artwork for items saved in a library. Search and Discover results are never stored in memory or on disk; saved library artwork is downloaded in the background to the fast cache folder so pages and covers open quickly." %}
         </p>
         <div class="grid gap-3 sm:grid-cols-2 mb-4 text-sm">
           <div class="rounded-md bg-[var(--color-surface)] px-4 py-3">
@@ -74,7 +74,7 @@
           </div>
         </div>
         <p class="text-xs text-[var(--color-text-muted)] mb-4">
-          {% translate "Only known provider image hosts are cached (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged." %}
+          {% translate "Only known provider image hosts are used for saved library items (including TMDB, TVDB, MyAnimeList, IGDB, Open Library, Hardcover, ComicVine, BoardGameGeek, MusicBrainz, Pocket Casts, iTunes, Kitsu, and AniList). Manual URLs, local services, placeholders, and unknown hosts stay unchanged." %}
         </p>
         {% if request.user.is_superuser %}
           <div class="flex flex-wrap items-center gap-3">

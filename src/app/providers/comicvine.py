@@ -4,6 +4,7 @@ import re
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers
 from app.models import MediaTypes, Sources
@@ -40,7 +41,7 @@ def search(query, page, user=None):
     cache_key = (
         f"search_{Sources.COMICVINE.value}_{MediaTypes.COMIC.value}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         params = {
@@ -84,7 +85,7 @@ def search(query, page, user=None):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 
@@ -436,7 +437,7 @@ def get_publisher_comics(publisher_id, current_id, limit=15, user=None):
 def search_issues(query, page, user=None):
     """Search for individual comic issues on Comic Vine."""
     cache_key = f"search_{Sources.COMICVINE.value}_{MediaTypes.COMIC_ISSUE.value}_{query}_{page}"
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         params = {
@@ -492,7 +493,7 @@ def search_issues(query, page, user=None):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

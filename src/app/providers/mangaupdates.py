@@ -5,6 +5,7 @@ import re
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, request_timing
 from app.models import MediaTypes, Sources
@@ -51,7 +52,7 @@ def search(query, page):
         f"search_{Sources.MANGAUPDATES.value}_{MediaTypes.MANGA.value}_"
         f"nsfw_{settings.MU_NSFW}_{query}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         url = f"{base_url}/series/search"
@@ -100,7 +101,7 @@ def search(query, page):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

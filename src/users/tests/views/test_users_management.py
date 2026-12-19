@@ -193,6 +193,50 @@ class UsersManagementTests(TestCase):
         self.assertFalse(peer.is_superuser)
         self.assertFalse(peer.is_staff)
 
+    def test_update_edits_username_and_email(self):
+        self.client.force_login(self.superuser)
+
+        response = self._post(
+            "update_managed_user",
+            {"username": "renamed", "email": "renamed@example.com"},
+            self.member.pk,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.username, "renamed")
+        self.assertEqual(self.member.email, "renamed@example.com")
+        body = response.json()["user"]
+        self.assertEqual(body["username"], "renamed")
+        self.assertEqual(body["email"], "renamed@example.com")
+
+    def test_update_rejects_duplicate_username_and_invalid_email(self):
+        peer = User.objects.create_user(username="peer", password="peer-pass-123")
+        self.client.force_login(self.superuser)
+
+        duplicate = self._post(
+            "update_managed_user",
+            {"username": peer.username},
+            self.member.pk,
+        )
+        invalid_email = self._post(
+            "update_managed_user",
+            {"email": "not-an-email"},
+            self.member.pk,
+        )
+        blank_username = self._post(
+            "update_managed_user",
+            {"username": ""},
+            self.member.pk,
+        )
+
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(invalid_email.status_code, 400)
+        self.assertEqual(blank_username.status_code, 400)
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.username, "member")
+        self.assertEqual(self.member.email, "member@example.com")
+
     def test_update_deactivates_member(self):
         self.client.force_login(self.superuser)
 

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers
 from app.models import MediaTypes, Sources
@@ -100,7 +101,7 @@ def search(media_type, query, page, *, include_nsfw=None):
         f"search_{Sources.MAL.value}_{media_type}_{query}_{page}_"
         f"nsfw_{int(include_nsfw)}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         url = f"{base_url}/{media_type}"
@@ -146,7 +147,7 @@ def search(media_type, query, page, *, include_nsfw=None):
             results,
         )
 
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 

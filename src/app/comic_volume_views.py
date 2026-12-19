@@ -5,6 +5,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from app import helpers, physical_ownership
+from app.services import previous_entries
 from app.models import (
     Comic,
     ComicIssue,
@@ -90,6 +91,24 @@ def toggle_comic_issue_ownership(request):
             item=issue_item,
         ).update(physical_owned=physical_owned)
 
+    marked_previous = 0
+    previous_owned_count = None
+    previous_total_count = None
+    if (
+        physical_owned
+        and previous_entries.choice_from_request(request)
+        == previous_entries.CHOICE_ALL
+    ):
+        (
+            marked_previous,
+            previous_owned_count,
+            previous_total_count,
+        ) = previous_entries.mark_previous_comic_issues(
+            request.user,
+            request.POST,
+            comic_item=comic_item,
+        )
+
     comic_instance = Comic.objects.filter(
         user=request.user,
         item=comic_item,
@@ -105,6 +124,10 @@ def toggle_comic_issue_ownership(request):
         comic_item=comic_item,
         physical_owned=True,
     ).count()
+    if previous_owned_count is not None:
+        owned_count = previous_owned_count
+    if previous_total_count is not None:
+        total_count = max(total_count, previous_total_count)
     owned_count, total_count, missing_count, _state = normalized_ownership_counts(
         owned_count,
         total_count,
@@ -151,7 +174,7 @@ def toggle_comic_issue_ownership(request):
         },
         request=request,
     )
-    return HttpResponse(
+    response = HttpResponse(
         card_html
         + render_ownership_oob(
             request,
@@ -161,3 +184,6 @@ def toggle_comic_issue_ownership(request):
             total_count,
         ),
     )
+    if marked_previous:
+        response["HX-Refresh"] = "true"
+    return response

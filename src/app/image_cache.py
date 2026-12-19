@@ -78,7 +78,10 @@ APPROVED_IMAGE_HOST_SUFFIXES = (
 
 
 def cache_root():
-    """Return the persistent derived-data directory for cached images."""
+    """Return the persistent directory for cached library artwork."""
+    override = getattr(settings, "FLOPPY_IMAGE_CACHE_DIR", "")
+    if override:
+        return Path(override)
     return Path(settings.FLOPPY_DATA_DIR) / "image-cache"
 
 
@@ -215,11 +218,204 @@ def _requires_proxy(url):
     return is_screenscraper_url(url)
 
 
+LIBRARY_IMAGE_KEY_PREFIX = "image_cache:library:"
+LIBRARY_IMAGE_KEY_SECONDS = 30 * 24 * 60 * 60
+
+
+def _library_key(url):
+    return f"{LIBRARY_IMAGE_KEY_PREFIX}{_cache_key(url)}"
+
+
+def register_library_image_url(url):
+    """Remember an approved URL belonging to a saved library image."""
+    if is_approved_url(url):
+        cache.set(_library_key(url), True, LIBRARY_IMAGE_KEY_SECONDS)
+        return True
+    return False
+
+
+def _is_library_item_image(url):
+    """Return whether an Item with this artwork is saved in a library."""
+    from app.models import (
+        Anime,
+        BoardGame,
+        Book,
+        CollectionEntry,
+        Comic,
+        ComicIssue,
+        Episode,
+        Game,
+        Item,
+        Manga,
+        MediaTypes,
+        Movie,
+        Music,
+        Podcast,
+        Season,
+        TV,
+    )
+
+    items = list(Item.objects.filter(image=url).only("id", "media_type"))
+    if not items:
+        return False
+    tracker_models = (
+        Movie,
+        TV,
+        Season,
+        Episode,
+        Anime,
+        Manga,
+        Comic,
+        ComicIssue,
+        Book,
+        Game,
+        BoardGame,
+        Music,
+        Podcast,
+        CollectionEntry,
+    )
+    for item in items:
+        for model in tracker_models:
+            if model._base_manager.filter(item_id=item.pk).exists():
+                return True
+    # An editorial collection's own item and issue are saved catalog rows too.
+    if any(item.media_type in {MediaTypes.COMIC.value, MediaTypes.BOOK.value} for item in items):
+        from app.models import EditorialCollection, EditorialCollectionIssue
+
+        if EditorialCollection.objects.filter(item_id__in=[item.pk for item in items]).exists():
+            return True
+        if EditorialCollectionIssue.objects.filter(item_id__in=[item.pk for item in items]).exists():
+            return True
+    return False
+
+
+def is_library_image_url(url):
+    """Return whether an approved image belongs to a user's saved library.
+
+    Only positive answers are cached: a search result that was never saved is
+    not written to memory at all.
+    """
+    if not is_approved_url(url):
+        return False
+    key = _library_key(url)
+    if cache.get(key) is True:
+        return True
+    from django.db.models import Q
+    from app.models import (
+        ComicIssueOwnership,
+        EditorialCollectionIssue,
+        MangaVolume,
+    )
+
+    found = (
+        _is_library_item_image(url)
+        or MangaVolume.objects.filter(Q(image=url) | Q(image_override=url)).exists()
+        or EditorialCollectionIssue.objects.filter(image=url).exists()
+        or ComicIssueOwnership.objects.filter(
+            image=url,
+            physical_owned=True,
+        ).exists()
+    )
+    if found:
+        cache.set(key, True, LIBRARY_IMAGE_KEY_SECONDS)
+    return bool(found)
+
+
+def library_image_urls():
+    """Return unique approved artwork URLs referenced by saved library rows."""
+    from django.db.models import Q
+    from app.models import (
+        ComicIssueOwnership,
+        EditorialCollectionIssue,
+        Item,
+        MangaVolume,
+    )
+
+    candidates = set()
+    candidates.update(
+        Item.objects.exclude(image="").values_list("image", flat=True),
+    )
+    candidates.update(
+        MangaVolume.objects.exclude(image="").values_list("image", flat=True),
+    )
+    candidates.update(
+        MangaVolume.objects.exclude(image_override="").values_list(
+            "image_override",
+            flat=True,
+        ),
+    )
+    candidates.update(
+        EditorialCollectionIssue.objects.exclude(image="").values_list(
+            "image",
+            flat=True,
+        ),
+    )
+    candidates.update(
+        ComicIssueOwnership.objects.filter(physical_owned=True)
+        .exclude(image="")
+        .values_list("image", flat=True),
+    )
+    urls = []
+    seen = set()
+    for value in candidates:
+        if not value or value in seen or not is_approved_url(value):
+            continue
+        if value == settings.IMG_NONE:
+            continue
+        seen.add(value)
+        urls.append(value)
+    return sorted(urls)
+
+
+def warm_library_images(*, limit=500, workers=4):
+    """Download missing library artwork to disk in parallel for fast loads."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    urls = library_image_urls()
+    for url in urls:
+        register_library_image_url(url)
+    warmed = 0
+    skipped = 0
+    failed = 0
+    pending = []
+    for url in urls:
+        data_path, metadata_path = _paths(url)
+        if data_path.is_file() and _metadata(data_path, metadata_path) is not None:
+            _touch((data_path, metadata_path))
+            skipped += 1
+            continue
+        pending.append(url)
+    batch = pending[: max(0, int(limit or 0))]
+    if batch and workers and workers > 1:
+        with ThreadPoolExecutor(max_workers=int(workers)) as pool:
+            results = list(pool.map(_fetch_to_disk, batch))
+    else:
+        results = [_fetch_to_disk(url) for url in batch]
+    for ok in results:
+        if ok:
+            warmed += 1
+        else:
+            failed += 1
+    return {
+        "scanned": len(urls),
+        "cached": skipped,
+        "warmed": warmed,
+        "failed": failed,
+        "remaining": max(len(pending) - len(batch), 0),
+    }
+
+
 def rewrite_image_url(url, request=None):
-    """Rewrite an approved image URL to Floppy when caching is enabled."""
+    """Rewrite a library image URL to Floppy when caching is enabled."""
     if local_covers.is_local(url):
         return request.build_absolute_uri(url) if request is not None else url
-    if not is_approved_url(url) or not (is_enabled() or _requires_proxy(url)):
+    if not is_approved_url(url):
+        return url
+    if _requires_proxy(url):
+        allowed = True
+    else:
+        allowed = is_enabled() and is_library_image_url(url)
+    if not allowed:
         return url
     path = reverse("image_cache", kwargs={"token": _token_for_url(url)})
     if request is not None:
@@ -452,7 +648,10 @@ def serve_cached_image(token, request):
     data_path, metadata_path = _paths(url)
     metadata = _metadata(data_path, metadata_path)
     if not data_path.is_file() or metadata is None:
-        if not (is_enabled() or _requires_proxy(url)) or not _fetch_to_disk(url):
+        allowed = _requires_proxy(url) or (
+            is_enabled() and is_library_image_url(url)
+        )
+        if not allowed or not _fetch_to_disk(url):
             return HttpResponseNotFound()
         metadata = _metadata(data_path, metadata_path)
         if metadata is None:

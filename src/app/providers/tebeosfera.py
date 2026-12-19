@@ -14,6 +14,7 @@ import requests
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers, identifiers
 from app.models import MediaTypes, Sources
@@ -547,7 +548,7 @@ def search(query, page, media_type=MediaTypes.COMIC_ISSUE.value):
     cache_key = (
         f"search_{Sources.TEBEOSFERA.value}_{media_type}_{query}_{page}"
     )
-    cached = cache.get(cache_key)
+    cached = cache_policy.get(cache_key)
     if cached is not None:
         return cached
 
@@ -590,7 +591,7 @@ def search(query, page, media_type=MediaTypes.COMIC_ISSUE.value):
         ]
 
     data = helpers.format_search_response(page, per_page, total, results)
-    cache.set(cache_key, data, 60 * 60)
+    cache_policy.set(cache_key, data, 60 * 60)
     return data
 
 

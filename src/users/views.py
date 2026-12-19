@@ -33,6 +33,7 @@ from django.template.defaultfilters import filesizeformat, pluralize
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.decorators import method_decorator
 from django.utils.formats import date_format
 from django.utils.timesince import timesince
 from django.utils.translation import gettext
@@ -162,6 +163,13 @@ MAX_TOKEN_NAME_LENGTH = 255
 class CustomSignupView(SignupView):
     """Local signup view that re-renders the form on a save-time username conflict."""
 
+    @method_decorator(login_not_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Keep self-registration disabled when the instance is closed."""
+        if not settings.REGISTRATION:
+            return HttpResponse(status=404)
+        return super().dispatch(request, *args, **kwargs)
+
     def form_valid(self, form):
         """Catch a race-condition ValidationError instead of letting it 500."""
         try:
@@ -207,6 +215,13 @@ class CustomSignupView(SignupView):
 
 class CustomSocialSignupView(SocialSignupView):
     """OIDC/social signup view with the same save-time conflict handling."""
+
+    @method_decorator(login_not_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Refuse social signup when self-registration is disabled."""
+        if not settings.REGISTRATION:
+            return HttpResponse(status=404)
+        return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
         """Catch a race-condition ValidationError instead of letting it 500."""
@@ -3183,6 +3198,11 @@ def _managed_users_labels():
         "removeSuperuser": gettext("Remove superuser"),
         "resetPassword": gettext("Set password"),
         "deleteUser": gettext("Delete"),
+        "editUser": gettext("Edit"),
+        "editTitle": gettext("Edit user"),
+        "editCopy": gettext("Update the username and email address for {username}."),
+        "saveUser": gettext("Save changes"),
+        "userUpdatedStatus": gettext("User updated."),
         "deleteTitle": gettext("Delete user?"),
         "deleteCopy": gettext(
             "This permanently deletes {username} and all of their tracked media, "
@@ -3345,6 +3365,40 @@ def update_managed_user(request, user_id):
         for key in field_map
         if key in payload
     }
+    if "username" in payload:
+        username = str(payload.get("username") or "").strip()
+        if not username:
+            return _managed_users_json_error(gettext("Enter a username."))
+        if len(username) > User._meta.get_field("username").max_length:
+            return _managed_users_json_error(gettext("That username is too long."))
+        try:
+            UnicodeUsernameValidator()(username)
+        except ValidationError:
+            return _managed_users_json_error(
+                gettext(
+                    "Usernames can only contain letters, numbers and @/./+/-/_ "
+                    "characters."
+                )
+            )
+        if (
+            User.objects.filter(username__iexact=username)
+            .exclude(pk=member.pk)
+            .exists()
+        ):
+            return _managed_users_json_error(
+                gettext("An account with that username already exists.")
+            )
+        updates["username"] = username
+    if "email" in payload:
+        email = str(payload.get("email") or "").strip()
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                return _managed_users_json_error(
+                    gettext("Enter a valid email address.")
+                )
+        updates["email"] = email
     if not updates:
         return _managed_users_json_error(gettext("Nothing to update."))
 

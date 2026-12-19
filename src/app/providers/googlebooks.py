@@ -5,6 +5,7 @@ import re
 import requests
 from django.conf import settings
 from django.core.cache import cache
+from app import cache_policy
 
 from app import helpers
 from app.models import MediaTypes, Sources
@@ -39,7 +40,7 @@ def search(query, page, language=None, user=None):
         f"search_{Sources.GOOGLEBOOKS.value}_{MediaTypes.BOOK.value}_"
         f"{query}_{language_key}_{page}"
     )
-    data = cache.get(cache_key)
+    data = cache_policy.get(cache_key)
 
     if data is None:
         params = {
@@ -73,7 +74,7 @@ def search(query, page, language=None, user=None):
             response.get("totalItems") or 0,
             results,
         )
-        cache.set(cache_key, data)
+        cache_policy.set(cache_key, data)
 
     return data
 
