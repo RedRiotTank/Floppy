@@ -335,7 +335,10 @@ class EditorialCollectionServiceTests(TestCase):
                 },
             ],
         }
-        with patch("app.providers.whakoom.fetch_edition", return_value=parsed):
+        with (
+            patch("app.providers.whakoom.fetch_edition", return_value=parsed),
+            patch("app.providers.tebeosfera._search_rows", return_value=([], 0)),
+        ):
             result = editorial_collections.import_whakoom_collection(self.user, "4034")
         collection = result["collection"]
         self.assertEqual(
@@ -346,6 +349,65 @@ class EditorialCollectionServiceTests(TestCase):
         self.assertTrue(
             collection.issues.get(number="3").metadata["whakoom"]["placeholder"],
         )
+
+    def test_whakoom_import_enriches_missing_issues_from_tebeosfera(self):
+        parsed = {
+            "source": "whakoom",
+            "source_id": "4034",
+            "source_url": "https://www.whakoom.com/ediciones/4034/x",
+            "title": "Libros Grandes Sagas Marvel (1994-1995)",
+            "publisher": "Forum",
+            "total_issues": 4,
+            "issues": [
+                {
+                    "source": "whakoom",
+                    "source_id": "x:1",
+                    "number": "1",
+                    "title": "Primero",
+                    "image": "https://example.com/1.jpg",
+                    "source_url": "",
+                },
+                {
+                    "source": "whakoom",
+                    "source_id": "x:2",
+                    "number": "2",
+                    "title": "Segundo",
+                    "image": "https://example.com/2.jpg",
+                    "source_url": "",
+                },
+            ],
+        }
+        tebeosfera_rows = [
+            {
+                "media_id": "marvel_1994_grandes_sagas_3",
+                "title": "MARVEL (1994, PLANETA-DEAGOSTINI) -GRANDES SAGAS- 3 : EL TERCER TOMO DE PRUEBA",
+                "image": "https://www.tebeosfera.com/3.jpg",
+            },
+            {
+                "media_id": "marvel_1994_grandes_sagas_4",
+                "title": "MARVEL (1994, PLANETA-DEAGOSTINI) -GRANDES SAGAS- 4 : EL CUARTO TOMO DE PRUEBA",
+                "image": "https://www.tebeosfera.com/4.jpg",
+            },
+        ]
+        with (
+            patch("app.providers.whakoom.fetch_edition", return_value=parsed),
+            patch(
+                "app.providers.tebeosfera._search_rows",
+                return_value=(tebeosfera_rows, 4),
+            ) as search,
+        ):
+            result = editorial_collections.import_whakoom_collection(self.user, "4034")
+        collection = result["collection"]
+        search.assert_called_once_with("grandes sagas marvel", 1, results_per_page=100)
+        third = collection.issues.get(number="3")
+        fourth = collection.issues.get(number="4")
+        self.assertEqual(third.title, "El Tercer Tomo de Prueba")
+        self.assertEqual(third.image, "https://www.tebeosfera.com/3.jpg")
+        self.assertEqual(third.source, "tebeosfera")
+        self.assertEqual(third.source_id, "marvel_1994_grandes_sagas_3")
+        self.assertEqual(fourth.title, "El Cuarto Tomo de Prueba")
+        self.assertEqual(fourth.image, "https://www.tebeosfera.com/4.jpg")
+        self.assertFalse(third.metadata["whakoom"]["placeholder"])
 
     def test_whakoom_import_marks_owned_when_linked_item_is_collected(self):
         existing = self.loose_item("Daredevil: La caída de Kingpin")

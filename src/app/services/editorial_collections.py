@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -863,6 +864,198 @@ def sync_ownership_from_linked_items(user, collection):
     return marked
 
 
+_COLLECTION_QUERY_STOPWORDS = {
+    "libro",
+    "libros",
+    "coleccion",
+    "colección",
+    "edicion",
+    "edición",
+    "comic",
+    "comics",
+    "cómics",
+    "tomo",
+    "tomos",
+    "serie",
+    "volumen",
+    "vol",
+    "de",
+    "del",
+    "la",
+    "el",
+    "los",
+    "las",
+    "y",
+}
+_SPANISH_TITLE_SMALL_WORDS = {
+    "de",
+    "del",
+    "la",
+    "las",
+    "los",
+    "el",
+    "y",
+    "e",
+    "a",
+    "en",
+    "con",
+    "para",
+    "por",
+    "un",
+    "una",
+    "al",
+}
+
+
+def _tebeosfera_query_terms(collection_title, publisher=""):
+    tokens = [
+        token
+        for token in identifiers.normalize_collection_title(collection_title).split()
+        if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
+    ]
+    if not tokens:
+        tokens = [
+            token
+            for token in identifiers.normalize_collection_title(collection_title).split()
+            if len(token) > 1
+        ]
+    queries = []
+    if tokens:
+        queries.append(" ".join(tokens))
+        if len(tokens) > 2:
+            queries.append(" ".join(tokens[1:]))
+        if len(tokens) > 1:
+            queries.append(" ".join(tokens[:-1]))
+    if publisher:
+        publisher_norm = identifiers.normalize_text(publisher)
+        if publisher_norm and publisher_norm not in _COLLECTION_QUERY_STOPWORDS:
+            candidate = " ".join([*tokens, publisher_norm]).strip()
+            if candidate and candidate not in queries:
+                queries.append(candidate)
+    return list(dict.fromkeys(query for query in queries if query))[:4]
+
+
+def _spanish_title_case(text):
+    words = []
+    sentence_start = True
+    for word in str(text or "").split():
+        prefix_match = re.match(r"^([^\w]*)", word)
+        prefix = prefix_match.group(1) if prefix_match else ""
+        core = word[len(prefix):]
+        if core and core[0].isalpha():
+            lowered = core.lower()
+            if sentence_start or lowered.strip(".,;:!?()") not in _SPANISH_TITLE_SMALL_WORDS:
+                core = core[:1].upper() + core[1:].lower()
+            else:
+                core = lowered
+        rendered = prefix + core
+        words.append(rendered)
+        sentence_start = bool(re.search(r"[.!?;:]\s*$", rendered))
+    return " ".join(words)
+
+
+def _tebeosfera_issue_display_title(row_title, fallback=""):
+    text = str(row_title or "").strip()
+    match = re.search(r"\s+:\s+(.+)$", text)
+    title = match.group(1).strip() if match else text
+    return _spanish_title_case(title) or fallback
+
+
+
+def _enrich_missing_issues_from_tebeosfera(
+    collection,
+    *,
+    missing_numbers,
+    collection_title,
+    publisher="",
+):
+    """Fill missing numeric slots from Tebeosfera's public search results."""
+    if not missing_numbers:
+        return set()
+    from app.providers import tebeosfera
+
+    title_tokens = [
+        token
+        for token in identifiers.normalize_collection_title(collection_title).split()
+        if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
+    ]
+    if not title_tokens:
+        title_tokens = [
+            token
+            for token in identifiers.normalize_collection_title(collection_title).split()
+            if len(token) > 1
+        ]
+    if not title_tokens:
+        return set()
+    required_tokens = min(2, len(title_tokens))
+    rows_by_number = {}
+    for query in _tebeosfera_query_terms(collection_title, publisher):
+        try:
+            rows, _total = tebeosfera._search_rows(
+                query,
+                1,
+                results_per_page=100,
+            )
+        except Exception:
+            logger.warning(
+                "Tebeosfera collection enrichment failed for query=%s",
+                query,
+                exc_info=True,
+            )
+            continue
+        for row in rows:
+            hints = tebeosfera._parse_title_hints(
+                row.get("title", ""),
+                row.get("media_id", ""),
+            )
+            number = identifiers.normalize_issue_number(
+                hints.get("collection_number", ""),
+            )
+            if not number.isdigit() or int(number) not in missing_numbers:
+                continue
+            row_norm = identifiers.normalize_text(row.get("title"))
+            matched = [token for token in title_tokens if token in row_norm]
+            if len(matched) < required_tokens:
+                continue
+            rows_by_number.setdefault(int(number), row)
+            if set(rows_by_number) >= set(missing_numbers):
+                break
+        if set(rows_by_number) >= set(missing_numbers):
+            break
+
+    enriched = set()
+    for number, row in rows_by_number.items():
+        display_title = _tebeosfera_issue_display_title(
+            row.get("title", ""),
+            fallback=f"{collection_title} #{number}",
+        )
+        image = str(row.get("image") or "")
+        if image == settings.IMG_NONE:
+            image = ""
+        upsert_collection_issue(
+            collection,
+            str(number),
+            title=display_title,
+            image=image,
+            source="tebeosfera",
+            source_id=str(row.get("media_id") or ""),
+            source_url=(
+                f"https://www.tebeosfera.com/numeros/{row.get('media_id')}.html"
+                if row.get("media_id")
+                else ""
+            ),
+            metadata={
+                "whakoom": {"placeholder": False},
+                "tebeosfera": {
+                    "media_id": row.get("media_id", ""),
+                    "title": row.get("title", ""),
+                },
+            },
+        )
+        enriched.add(number)
+    return enriched
+
+
 @transaction.atomic
 def import_whakoom_collection(user, url_or_id):
     """Import one Whakoom edition URL/id into a shared editorial collection."""
@@ -907,8 +1100,9 @@ def import_whakoom_collection(user, url_or_id):
         imported += 1
 
     # The public Whakoom page often shows only the first page of a long line
-    # while still stating the total ("21 cómics"). Keep numbered gaps visible
-    # as unowned slots so the collection's missing list is complete.
+    # while still stating the total ("21 cómics"). First enrich the missing
+    # numbers from Tebeosfera's public search results (which include covers),
+    # then keep any remaining gaps as unowned slots so the missing list is complete.
     parsed_total = _positive_int(parsed.get("total_issues"))
     numeric_numbers = []
     if parsed_total and seen_numbers and all(
@@ -920,7 +1114,19 @@ def import_whakoom_collection(user, url_or_id):
             and min(numeric_numbers) >= 1
             and max(numeric_numbers) <= parsed_total
         ):
-            for number in range(1, parsed_total + 1):
+            missing_numbers = [
+                number
+                for number in range(1, parsed_total + 1)
+                if str(number) not in seen_numbers
+            ]
+            enriched_numbers = _enrich_missing_issues_from_tebeosfera(
+                collection,
+                missing_numbers=missing_numbers,
+                collection_title=collection.title,
+                publisher=collection.publisher,
+            )
+            seen_numbers.update(str(number) for number in enriched_numbers)
+            for number in missing_numbers:
                 if str(number) in seen_numbers:
                     continue
                 upsert_collection_issue(

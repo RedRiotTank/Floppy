@@ -417,7 +417,7 @@ def _parse_title_hints(title, media_id=""):
         return hints
     structured = re.match(
         r"^(?P<name>.*?)\s*\((?P<year>\d{4}),\s*(?P<publisher>[^)]+)\)"
-        r"\s*(?P<number>\d+)?",
+        r"(?P<rest>.*)$",
         text,
     )
     if structured:
@@ -426,10 +426,17 @@ def _parse_title_hints(title, media_id=""):
         hints["publisher"] = identifiers.canonical_publisher(
             structured.group("publisher"),
         )
-        if structured.group("number"):
-            hints["collection_number"] = identifiers.normalize_issue_number(
-                structured.group("number"),
-            )
+        rest = structured.group("rest") or ""
+        number_match = re.search(
+            r"(?:^|\s|-)(\d{1,4})\s*(?::|$)|\((?P<bracket>\d{1,4})\)",
+            rest,
+        )
+        if number_match:
+            number = number_match.group("bracket") or number_match.group(1)
+            if number:
+                hints["collection_number"] = identifiers.normalize_issue_number(
+                    number,
+                )
     return hints
 
 
