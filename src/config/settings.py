@@ -2353,10 +2353,6 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Refresh editorial collections",
         "schedule": crontab(hour=5, minute=45),  # daily, after provider updates
     },
-    "warm_library_images": {
-        "task": "Warm library images",
-        "schedule": crontab(minute="*/2"),
-    },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",
         "schedule": crontab(hour=5, minute=15),  # every day at 5:15 AM

@@ -2618,7 +2618,10 @@ def media_details(
         template,
         context,
     )
-    if not render_secondary_only:
+    if (
+        not render_secondary_only
+        and request.user.is_authenticated
+    ):
         image_cache.schedule_library_warm()
     # Log after render(): template tags (the sidebar props) run inside it, so
     # logging first reported a fast "complete" while the request still blocked.
