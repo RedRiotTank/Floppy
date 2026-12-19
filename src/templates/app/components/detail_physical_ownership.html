@@ -9,7 +9,7 @@
           <div class="flex min-w-0 items-center gap-2">
             {% include "app/icons/cube.svg" with classes="w-4 h-4 shrink-0 text-emerald-400" %}
             <div class="min-w-0">
-              <p class="text-sm font-medium text-[var(--color-text)]">{% translate "Owned physically" %}</p>
+              <p class="text-sm font-medium text-[var(--color-text)]">{% translate "On shelf" %}</p>
               <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">
                 {% if physical_total_count %}
                   {{ physical_owned_count }} / {{ physical_total_count }} {% translate "on shelf" %}
@@ -21,11 +21,11 @@
           </div>
           {% if physical_state == "complete" %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
-              {% translate "Physical complete" %}
+              {% translate "On shelf" %}
             </span>
           {% elif physical_state == "partial" %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300">
-              {% translate "Physical in progress" %}
+              {% translate "On shelf" %}
             </span>
           {% else %}
             <span class="inline-flex shrink-0 items-center rounded-full bg-[var(--color-surface-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-muted)]">
@@ -43,8 +43,7 @@
         <div class="flex min-w-0 items-center gap-2">
           {% include "app/icons/cube.svg" with classes="w-4 h-4 shrink-0 text-emerald-400" %}
           <div class="min-w-0">
-            <p class="text-sm font-medium text-[var(--color-text)]">{% translate "Owned physically" %}</p>
-            <p class="mt-0.5 text-xs text-[var(--color-text-muted)]">{% translate "On shelf" %}</p>
+            <p class="text-sm font-medium text-[var(--color-text)]">{% translate "On shelf" %}</p>
           </div>
         </div>
         <form method="post"

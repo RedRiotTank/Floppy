@@ -374,7 +374,7 @@ class FloppyPortTests(TestCase):
                 "user": self.user,
             },
         )
-        self.assertIn("Physical complete", html)
+        self.assertIn("On shelf", html)
         self.assertNotIn(">Completed<", html)
 
 
@@ -403,7 +403,7 @@ class FloppyPortTests(TestCase):
         self.assertIn("ownership-chart", html)
         self.assertIn('hx-swap-oob="outerHTML"', html)
         self.assertIn("On shelf", html)
-        self.assertIn("Physical in progress", html)
+        self.assertIn("On shelf", html)
         volume = MangaVolume.objects.get(
             manga__user=self.user,
             edition="ed-a",
@@ -455,7 +455,7 @@ class FloppyPortTests(TestCase):
         self.assertIn("ownership-chart", html)
         self.assertIn('hx-swap-oob="outerHTML"', html)
         self.assertIn("On shelf", html)
-        self.assertIn("Physical in progress", html)
+        self.assertIn("On shelf", html)
         comic.refresh_from_db()
         self.assertEqual(comic.physical_owned_count, 1)
         self.assertFalse(comic.physical_owned)

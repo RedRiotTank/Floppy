@@ -413,61 +413,30 @@ def _corner_chips(ctx, media_type):
             "title": _("Endless game"),
         })
     user = ctx.get("user")
-    is_home_card = ctx.get("home_row_id") not in (None, "")
-    if media and not ctx.get("public_view") and media_type in {
-        MediaTypes.COMIC.value,
-        MediaTypes.MANGA.value,
-    }:
-        status = _safe(media, "aggregated_status") or _safe(media, "status")
-        if status:
-            reading_label = str(app_tags.reading_status_readable(status, media_type))
-            progress_tail = _progress_text(ctx, media_type).lstrip("• ").strip()
-            chips.append({
-                "kind": "text",
-                "position": "top-right" if is_home_card else "bottom-left",
-                "text": reading_label,
-                "color": {
-                    Status.COMPLETED.value: "#6ee7b7",
-                    Status.IN_PROGRESS.value: "#a5b4fc",
-                    Status.PLANNING.value: "#7dd3fc",
-                    Status.PAUSED.value: "#fdba74",
-                    Status.DROPPED.value: "#fca5a5",
-                }.get(status, "#e4e4e7"),
-                "title": f"{reading_label} · {progress_tail}" if progress_tail else reading_label,
-            })
+    physical_owned = _safe(media, "physical_owned") if media else False
+    if (
+        media
+        and media_type in {MediaTypes.COMIC.value, MediaTypes.MANGA.value}
+        and not ctx.get("public_view")
+    ):
         owned_count = int(_safe(media, "physical_owned_count") or 0)
         total_count = int(_safe(media, "physical_total_count") or 0)
-        if owned_count > 0 and not is_home_card:
+        if owned_count > 0:
             complete = total_count > 0 and owned_count >= total_count
             chips.append({
                 "kind": "physical",
                 "position": "top-right",
-                "text": _("Physical complete") if complete else _("Physical in progress"),
+                "text": _("On shelf"),
                 "color": "#6ee7b7" if complete else "#fbbf24",
                 "title": _("On shelf %(owned)s/%(total)s")
                 % {"owned": owned_count, "total": total_count}
                 if total_count
-                else _("Owned physically"),
+                else _("On shelf"),
             })
-    elif (
-        media
-        and _safe(media, "physical_owned")
-        and media_type != MediaTypes.MANGA.value
-        and not ctx.get("public_view")
-        and callable(getattr(user, "is_physical_tracking_enabled", None))
-        and user.is_physical_tracking_enabled(media_type)
-    ):
+    elif media and physical_owned and not ctx.get("public_view"):
         chips.append({
-            "kind": "text",
-            "position": (
-                "bottom-right"
-                if media_type in {
-                    MediaTypes.TV.value,
-                    MediaTypes.SEASON.value,
-                    MediaTypes.ANIME.value,
-                }
-                else "top-right"
-            ),
+            "kind": "physical",
+            "position": "top-right",
             "text": _("On shelf"),
             "color": "#6ee7b7",
             "title": _("Owned physically"),

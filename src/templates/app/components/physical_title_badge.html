@@ -7,7 +7,7 @@
           <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
                 title="{% translate 'Owned physically' %}">
             {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
-            {% translate "Physical complete" %}
+            {% translate "On shelf" %}
             {% if physical_total_count %}· {{ physical_owned_count }}/{{ physical_total_count }}{% endif %}
           </span>
         </div>
@@ -16,17 +16,17 @@
           <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-sm font-medium text-amber-300"
                 title="{% translate 'Owned physically' %}">
             {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
-            {% translate "Physical in progress" %}
+            {% translate "On shelf" %}
             {% if physical_total_count %}· {{ physical_owned_count }}/{{ physical_total_count }}{% endif %}
           </span>
         </div>
       {% endif %}
-    {% elif current_instance.physical_owned and user|physical_tracking_enabled:media_type %}
+    {% elif current_instance.physical_owned %}
       <div class="mb-3 flex justify-center md:justify-start">
         <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-sm font-medium text-emerald-300"
               title="{% translate 'Owned physically' %}">
           {% include "app/icons/cube.svg" with classes="w-4 h-4" %}
-          {% translate "Owned physically" %}
+          {% translate "On shelf" %}
         </span>
       </div>
     {% endif %}

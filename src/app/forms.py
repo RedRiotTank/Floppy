@@ -671,9 +671,10 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
             )
             return cleaned
         if (
-            media_type in {MediaTypes.COMIC.value, MediaTypes.MANGA.value}
+            media_type
+            in {MediaTypes.BOOK.value, MediaTypes.COMIC.value, MediaTypes.MANGA.value}
             and progress is not None
-            and progress > 0
+            and progress >= 0
         ):
             progress_changed = "progress" in self.changed_data
             status_changed = "status" in self.changed_data
@@ -686,7 +687,7 @@ class MediaForm(RatingScaleFormMixin, forms.ModelForm):
                         None,
                     ):
                         cleaned["end_date"] = timezone.now()
-                else:
+                elif progress > 0:
                     cleaned["status"] = Status.IN_PROGRESS.value
         return cleaned
 

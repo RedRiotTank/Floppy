@@ -368,11 +368,12 @@ class Media(models.Model):
         if self.progress < 0:
             self.progress = 0
         media_type = self.item.media_type
-        is_comic_or_manga = media_type in (
+        is_reading_media = media_type in (
+            MediaTypes.BOOK.value,
             MediaTypes.COMIC.value,
             MediaTypes.MANGA.value,
         )
-        known_max = getattr(self, "max_progress", None) if is_comic_or_manga else None
+        known_max = getattr(self, "max_progress", None) if is_reading_media else None
         if known_max:
             try:
                 known_max = int(known_max)
@@ -380,7 +381,7 @@ class Media(models.Model):
                 known_max = None
             if known_max is not None and known_max <= 0:
                 known_max = None
-        if is_comic_or_manga and self.tracker.has_changed("progress"):
+        if is_reading_media and self.tracker.has_changed("progress"):
             if known_max:
                 self.progress = min(self.progress, known_max)
             if self.progress > 0 and not self.tracker.has_changed("status"):

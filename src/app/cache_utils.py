@@ -242,7 +242,7 @@ def build_media_list_filter_cache_key(
     )
 
 
-HOME_ROW_CACHE_PREFIX = "home_row_v2"
+HOME_ROW_CACHE_PREFIX = "home_row_v3"
 HOME_ROW_CACHE_TTL = 60  # seconds — matches the media-list cache horizon
 # A Python-ordered shelf's id order is the expensive part. Keep it well past the
 # rendered section so a section expiry (or a warm visit minutes later) reloads

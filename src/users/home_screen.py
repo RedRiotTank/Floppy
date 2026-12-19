@@ -450,84 +450,39 @@ def get_home_configurable_media_types(user) -> list[str]:
     return ordered + remaining
 
 
+def _end_date_sort_label(media_type: str) -> str:
+    labels = dict(
+        relabel_end_date_sort_choice(
+            media_type,
+            [(MediaSortChoices.END_DATE, gettext("Last Watched"))],
+        ),
+    )
+    return str(labels.get(MediaSortChoices.END_DATE, gettext("Last Watched")))
+
+
 def get_allowed_sort_choices(media_type: str, row_type: str) -> list[dict]:
-    """Return sort options for a home row."""
+    """Return sort options for a home row.
+
+    Home library and list shelves are always ordered by their last activity
+    date (last watched/read/played/listened); the other Home sort modes were
+    removed so every shelf uses the same ordering.
+    """
+    if row_type in {
+        HomeScreenRowTypeChoices.LIBRARY_QUERY,
+        HomeScreenRowTypeChoices.CUSTOM_LIST,
+    }:
+        return [
+            {
+                "value": MediaSortChoices.END_DATE,
+                "label": _end_date_sort_label(media_type),
+            },
+        ]
     if row_type == HomeScreenRowTypeChoices.UP_NEXT:
         return [
             {"value": UP_NEXT_SORT, "label": gettext("Up Next")},
-            {"value": MediaSortChoices.TITLE, "label": gettext("Title")},
-            {"value": MediaSortChoices.SCORE, "label": gettext("Rating")},
-            {"value": MediaSortChoices.DATE_ADDED, "label": gettext("Date Added")},
-            {"value": MediaSortChoices.END_DATE, "label": gettext("Last Watched")},
-            {"value": HomeSortChoices.RANDOM, "label": gettext("Random")},
+            {"value": MediaSortChoices.END_DATE, "label": _end_date_sort_label(media_type)},
         ]
-    if media_type == HOME_ALL_MEDIA_TYPE:
-        return [
-            {"value": HomeSortChoices.RECENT, "label": gettext("Recent")},
-            {"value": MediaSortChoices.END_DATE, "label": gettext("Last Watched")},
-            {"value": MediaSortChoices.TITLE, "label": gettext("Title")},
-            {"value": MediaSortChoices.SCORE, "label": gettext("Rating")},
-            {"value": MediaSortChoices.DATE_ADDED, "label": gettext("Date Added")},
-            {"value": HomeSortChoices.RANDOM, "label": gettext("Random")},
-        ]
-    sort_choices: list[tuple[str, str]] = [
-        (MediaSortChoices.SCORE, gettext("Rating")),
-        (MediaSortChoices.TITLE, gettext("Title")),
-        (MediaSortChoices.PROGRESS, gettext("Progress")),
-        (MediaSortChoices.RELEASE_DATE, gettext("Release Date")),
-        (MediaSortChoices.NEXT_EPISODE_AIR_DATE, gettext("Episode Air Date")),
-        (MediaSortChoices.ACTIVITY_OR_RELEASE, gettext("Activity & Releases")),
-        (MediaSortChoices.DATE_ADDED, gettext("Date Added")),
-        (MediaSortChoices.START_DATE, gettext("Start Date")),
-        (MediaSortChoices.END_DATE, gettext("Last Watched")),
-    ]
-
-    if media_type in CRITIC_RATING_MEDIA_TYPES:
-        sort_choices.append((MediaSortChoices.CRITIC_RATING, gettext("Critic Rating")))
-    if media_type in AUTHOR_MEDIA_TYPES:
-        sort_choices.append((MediaSortChoices.AUTHOR, gettext("Author")))
-    if media_type in POPULARITY_MEDIA_TYPES:
-        sort_choices.append((MediaSortChoices.POPULARITY, gettext("Popularity")))
-    if media_type in RUNTIME_MEDIA_TYPES:
-        sort_choices.append((MediaSortChoices.RUNTIME, gettext("Runtime")))
-        sort_choices.append((MediaSortChoices.TIME_WATCHED, gettext("Time Watched")))
-    if media_type in PLAYS_MEDIA_TYPES:
-        sort_choices.append((MediaSortChoices.PLAYS, gettext("Plays")))
-    if media_type == MediaTypes.GAME.value:
-        sort_choices.append((MediaSortChoices.TIME_TO_BEAT, gettext("Time to Beat")))
-    if media_type == MediaTypes.TV.value:
-        sort_choices.append((MediaSortChoices.TIME_LEFT, gettext("Time Left")))
-    if (
-        media_type not in HOME_PROGRESS_MEDIA_TYPES
-        and media_type != MediaTypes.SEASON.value
-    ):
-        sort_choices = [
-            choice
-            for choice in sort_choices
-            if choice[0] != MediaSortChoices.NEXT_EPISODE_AIR_DATE
-        ]
-
-    if row_type == HomeScreenRowTypeChoices.LIBRARY_QUERY:
-        sort_choices.extend(
-            [
-                (HomeSortChoices.UPCOMING, gettext("Upcoming")),
-                (HomeSortChoices.RECENT, gettext("Recent")),
-                (HomeSortChoices.COMPLETION, gettext("Completion")),
-                (HomeSortChoices.EPISODES_LEFT, gettext("Episodes Left")),
-            ],
-        )
-
-    sort_choices = relabel_end_date_sort_choice(media_type, sort_choices)
-    sort_choices.append((HomeSortChoices.RANDOM, gettext("Random")))
-
-    deduped: list[dict] = []
-    seen = set()
-    for value, label in sort_choices:
-        if value in seen:
-            continue
-        seen.add(value)
-        deduped.append({"value": value, "label": label})
-    return deduped
+    return []
 
 
 def _media_type_group_label(media_type: str) -> str:
@@ -570,9 +525,7 @@ def _preferred_default_library_sort(user, media_type: str) -> str:
 
 def _home_default_library_sort(media_type: str, user) -> str:
     """Return the desired default sort for a Home library row."""
-    if media_type in HOME_PROGRESS_MEDIA_TYPES:
-        return MediaSortChoices.NEXT_EPISODE_AIR_DATE
-    return _preferred_default_library_sort(user, media_type)
+    return MediaSortChoices.END_DATE
 
 
 def _legacy_home_default_library_sort(user, media_type: str) -> str:
@@ -777,6 +730,28 @@ def ensure_home_screen_rows(user) -> list[HomeScreenRow]:
     """
     enabled_media_types = get_enabled_home_media_types(user)
     rows = _fetch_home_screen_rows(user)
+    # Home shelves always use the last-activity date order. Upgrade any rows
+    # saved under the removed Home sort options in place.
+    normalized_rows = []
+    for row in rows:
+        if row.row_type == HomeScreenRowTypeChoices.LIBRARY_QUERY and (
+            row.sort_by != MediaSortChoices.END_DATE
+            or row.direction != DirectionChoices.DESC
+        ):
+            row.sort_by = MediaSortChoices.END_DATE
+            row.direction = DirectionChoices.DESC
+            normalized_rows.append(row)
+        elif row.row_type == HomeScreenRowTypeChoices.CUSTOM_LIST and (
+            row.sort_by != MediaSortChoices.END_DATE
+        ):
+            row.sort_by = MediaSortChoices.END_DATE
+            row.direction = DirectionChoices.DESC
+            normalized_rows.append(row)
+    if normalized_rows:
+        HomeScreenRow.objects.bulk_update(
+            normalized_rows,
+            ["sort_by", "direction"],
+        )
     rows_by_media_type: dict[str, list[HomeScreenRow]] = defaultdict(list)
     for row in rows:
         rows_by_media_type[row.media_type].append(row)
@@ -1411,7 +1386,11 @@ def row_title(row: HomeScreenRow, user) -> str:
         return "List / Smart List"
     if row.row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
         return RECENTLY_UNRATED_LABEL
-    return describe_library_query(row.filters or {}, user, row.media_type)
+    media_label = _media_type_group_label(row.media_type)
+    query_label = describe_library_query(row.filters or {}, user, row.media_type)
+    if query_label and query_label.casefold() != media_label.casefold():
+        return f"{media_label} • {query_label}"
+    return media_label
 
 
 def row_summary(row: HomeScreenRow, user) -> str:
@@ -1428,9 +1407,19 @@ def row_summary(row: HomeScreenRow, user) -> str:
         choice["value"]: choice["label"]
         for choice in get_allowed_sort_choices(row.media_type, row.row_type)
     }
-    sort_label = sort_choices.get(row.sort_by, row.sort_by.replace("_", " ").title())
+    effective_sort = (
+        MediaSortChoices.END_DATE
+        if row.row_type == HomeScreenRowTypeChoices.LIBRARY_QUERY
+        else row.sort_by
+    )
+    effective_direction = (
+        DirectionChoices.DESC
+        if row.row_type == HomeScreenRowTypeChoices.LIBRARY_QUERY
+        else row.direction
+    )
+    sort_label = sort_choices.get(effective_sort, effective_sort.replace("_", " ").title())
     direction_label = (
-        "Ascending" if row.direction == DirectionChoices.ASC else "Descending"
+        "Ascending" if effective_direction == DirectionChoices.ASC else "Descending"
     )
     return f"Sorted by {sort_label} • {direction_label}"
 
@@ -1444,7 +1433,12 @@ def home_row_inline_summary(row: HomeScreenRow, user) -> str | None:
         choice["value"]: choice["label"]
         for choice in get_allowed_sort_choices(row.media_type, row.row_type)
     }
-    return sort_choices.get(row.sort_by, row.sort_by.replace("_", " ").title())
+    effective_sort = (
+        MediaSortChoices.END_DATE
+        if row.row_type == HomeScreenRowTypeChoices.LIBRARY_QUERY
+        else row.sort_by
+    )
+    return sort_choices.get(effective_sort, effective_sort.replace("_", " ").title())
 
 
 def home_row_header_title_parts(row: HomeScreenRow, user) -> tuple[str, str | None]:
@@ -1587,8 +1581,23 @@ def _serialize_settings_row(user, row: HomeScreenRow, media_type: str) -> dict:
         "row_type": row.row_type,
         "custom_list_id": row.custom_list_id,
         "custom_list_name": row.custom_list.name if row.custom_list_id else "",
-        "sort_by": row.sort_by,
-        "direction": row.direction,
+        "sort_by": (
+            MediaSortChoices.END_DATE
+            if row.row_type in {
+                HomeScreenRowTypeChoices.LIBRARY_QUERY,
+                HomeScreenRowTypeChoices.CUSTOM_LIST,
+            }
+            else row.sort_by
+        ),
+        "direction": (
+            DirectionChoices.DESC
+            if row.row_type in {
+                HomeScreenRowTypeChoices.LIBRARY_QUERY,
+                HomeScreenRowTypeChoices.CUSTOM_LIST,
+                HomeScreenRowTypeChoices.RECENTLY_UNRATED,
+            }
+            else row.direction
+        ),
         "filters": filters,
         "recent_show": recent_show,
         "hide_caught_up": hides_caught_up(row),
@@ -1652,6 +1661,12 @@ def _row_payload_to_model(
     if row_type == HomeScreenRowTypeChoices.RECENTLY_UNRATED:
         sort_by = HomeSortChoices.RECENT
         direction = _default_recent_row_direction()
+    elif row_type in {
+        HomeScreenRowTypeChoices.LIBRARY_QUERY,
+        HomeScreenRowTypeChoices.CUSTOM_LIST,
+    }:
+        sort_by = MediaSortChoices.END_DATE
+        direction = DirectionChoices.DESC
     else:
         if row_type == HomeScreenRowTypeChoices.UP_NEXT and not sort_by:
             sort_by = UP_NEXT_SORT
@@ -3387,6 +3402,21 @@ HOME_ENGINE_SORT_KEYS = {
 }
 
 
+def _last_date_row(row):
+    """Return the row with Home's fixed last-activity sort applied."""
+    if row.row_type in {
+        HomeScreenRowTypeChoices.LIBRARY_QUERY,
+        HomeScreenRowTypeChoices.CUSTOM_LIST,
+    } and (
+        row.sort_by != MediaSortChoices.END_DATE
+        or row.direction != DirectionChoices.DESC
+    ):
+        row = copy.copy(row)
+        row.sort_by = MediaSortChoices.END_DATE
+        row.direction = DirectionChoices.DESC
+    return row
+
+
 def home_row_seed(row) -> int:
     """Return a fresh shuffle seed for a random shelf, else 0."""
     if row.sort_by == HomeSortChoices.RANDOM:
@@ -3532,6 +3562,7 @@ def _custom_list_row_executor(user, row, *, seed: int):
 
 def _custom_list_row_window(user, row, offset, limit, *, seed):
     """Return (entries, total) for one window of a custom- or smart-list shelf."""
+    row = _last_date_row(row)
     custom_list = row.custom_list
     if not custom_list:
         return [], 0
@@ -3548,6 +3579,7 @@ def _custom_list_row_window(user, row, offset, limit, *, seed):
 
 def _library_row_window(user, row, offset, limit, *, seed):
     """Return (entries, total) for one window of a library-query shelf."""
+    row = _last_date_row(row)
     normalized = _normalized_filter_payload(row.filters or {}, row.media_type)
     if row.media_type == HOME_ALL_MEDIA_TYPE and any(
         normalized["media_subviews"].get(family) != ALL_MEDIA_SUBVIEWS[family][2]
@@ -3707,9 +3739,27 @@ def home_row_destination_url(row: HomeScreenRow, user) -> str:
     # Library-query / recently-unrated rows open the media list, ordered the
     # way the row is (Home's "descending popularity" is the list's ascending
     # rank).
+    effective_sort = (
+        MediaSortChoices.END_DATE
+        if row.row_type in {
+            HomeScreenRowTypeChoices.LIBRARY_QUERY,
+            HomeScreenRowTypeChoices.CUSTOM_LIST,
+            HomeScreenRowTypeChoices.RECENTLY_UNRATED,
+        }
+        else row.sort_by
+    )
+    effective_direction = (
+        DirectionChoices.DESC
+        if row.row_type in {
+            HomeScreenRowTypeChoices.LIBRARY_QUERY,
+            HomeScreenRowTypeChoices.CUSTOM_LIST,
+            HomeScreenRowTypeChoices.RECENTLY_UNRATED,
+        }
+        else row.direction
+    )
     query_pairs = [
-        ("sort", row.sort_by),
-        ("direction", home_engine_direction(row.sort_by, row.direction)),
+        ("sort", effective_sort),
+        ("direction", home_engine_direction(effective_sort, effective_direction)),
         ("layout", getattr(user, f"{row.media_type}_layout", None) or "grid"),
     ]
 
@@ -3761,6 +3811,7 @@ def _build_row_section(
     """
     if row.row_type == HomeScreenRowTypeChoices.UP_NEXT and not user.tv_enabled:
         return None
+    row = _last_date_row(row)
     if seed is None:
         seed = home_row_seed(row)
     if row.row_type == HomeScreenRowTypeChoices.UP_NEXT:

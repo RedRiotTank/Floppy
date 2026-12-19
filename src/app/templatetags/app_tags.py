@@ -826,17 +826,9 @@ def media_status_readable(media_status):
 
 @register.filter
 def reading_status_readable(media_status, media_type=None):
-    """Use reading-specific labels for comics/manga series tracking."""
+    """Return the unified status label used by every media type."""
     if not media_status:
         return _("No Status")
-    if media_type in {MediaTypes.COMIC.value, MediaTypes.MANGA.value}:
-        labels = {
-            Status.COMPLETED.value: _("Fully read"),
-            Status.IN_PROGRESS.value: _("Reading"),
-            Status.PLANNING.value: _("Plan to read"),
-        }
-        if media_status in labels:
-            return labels[media_status]
     return media_status_readable(media_status)
 
 

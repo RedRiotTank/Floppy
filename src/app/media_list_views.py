@@ -81,6 +81,7 @@ from app.tv_sort import (
 from lists import smart_rules
 from users.models import (
     SAVED_VIEW_PARAM,
+    DirectionChoices,
     MediaSortChoices,
     MediaStatusChoices,
     SavedView,
@@ -1420,6 +1421,7 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview, pe
     validated and returned but never stored as the viewer's defaults.
     """
     previous_sort = getattr(request.user, f"{route_media_type}_sort")
+    fresh_entry = not request.GET
 
     def _pref(field_name, new_value):
         if persist:
@@ -1439,10 +1441,16 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview, pe
         f"{route_media_type}_layout",
         request.GET.get("layout"),
     )
-    sort_filter = _pref(
-        f"{route_media_type}_sort",
-        request.GET.get("sort"),
-    )
+    if fresh_entry:
+        sort_filter = _pref(
+            f"{route_media_type}_sort",
+            MediaSortChoices.END_DATE.value,
+        )
+    else:
+        sort_filter = _pref(
+            f"{route_media_type}_sort",
+            request.GET.get("sort"),
+        )
     direction_param = request.GET.get("direction")
     direction_field = f"{route_media_type}_direction"
 
@@ -1503,7 +1511,10 @@ def _resolve_media_list_preferences(request, route_media_type, comic_subview, pe
 
     # Resolve and persist sort direction with the same preference flow as sort
     direction_pref = getattr(request.user, direction_field, None)
-    if direction_param is not None:
+    if fresh_entry:
+        direction = DirectionChoices.DESC.value
+        _pref(direction_field, direction)
+    elif direction_param is not None:
         direction = BasicMedia.objects.resolve_direction(sort_filter, direction_param)
         _pref(direction_field, direction)
     else:
@@ -1947,8 +1958,16 @@ def media_list(request, media_type):
         for value in str(persisted_status_pref or "").split(",")
         if value and value in allowed_status_values
     )
+    fresh_entry = not request.GET
 
-    if "status" in request.GET:
+    if fresh_entry:
+        status_filter = (Status.COMPLETED.value,)
+        if persist_preferences:
+            request.user.update_preference(
+                f"{route_media_type}_status",
+                Status.COMPLETED.value,
+            )
+    elif "status" in request.GET:
         status_filter = tuple(
             dict.fromkeys(
                 value for value in raw_status_filter if value in allowed_status_values

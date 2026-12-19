@@ -67,7 +67,7 @@ class MediaCardModelTest(TestCase):
                 )
                 self.assertEqual(chip["position"], "top-right")
                 self.assertEqual(chip["color"], "#fbbf24")
-                self.assertEqual(chip["text"], "Physical in progress")
+                self.assertEqual(chip["text"], "On shelf")
 
                 complete = SimpleNamespace(
                     physical_owned_count=2, physical_total_count=2,
@@ -81,7 +81,7 @@ class MediaCardModelTest(TestCase):
                     if chip["kind"] == "physical"
                 )
                 self.assertEqual(chip["color"], "#6ee7b7")
-                self.assertEqual(chip["text"], "Physical complete")
+                self.assertEqual(chip["text"], "On shelf")
 
                 none = SimpleNamespace(
                     physical_owned_count=0, physical_total_count=2,
@@ -98,42 +98,30 @@ class MediaCardModelTest(TestCase):
                     [],
                 )
 
-    def test_series_reading_chip_shows_reading_progress(self):
-        """Comic and manga cards show the reading status apart from ownership."""
+    def test_no_reading_label_chips_on_comic_and_manga_cards(self):
+        """Reading labels were removed; the status icon already shows progress."""
         for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
             with self.subTest(media_type=media_type):
-                completed = SimpleNamespace(
-                    status=Status.COMPLETED.value,
-                    physical_owned_count=2,
-                    physical_total_count=2,
-                )
-                chips = _corner_chips(
-                    {"item": self.item, "media": completed, "user": self.user},
-                    media_type,
-                )
-                reading = next(
-                    chip for chip in chips
-                    if chip["kind"] == "text" and chip["position"] == "bottom-left"
-                )
-                self.assertEqual(reading["text"], "Fully read")
-
-                reading_media = SimpleNamespace(
+                media = SimpleNamespace(
                     status=Status.IN_PROGRESS.value,
                     physical_owned_count=1,
                     physical_total_count=2,
                 )
                 chips = _corner_chips(
-                    {"item": self.item, "media": reading_media, "user": self.user},
+                    {"item": self.item, "media": media, "user": self.user},
                     media_type,
                 )
-                reading = next(
-                    chip for chip in chips
-                    if chip["kind"] == "text" and chip["position"] == "bottom-left"
+                self.assertFalse(
+                    [
+                        chip
+                        for chip in chips
+                        if chip.get("kind") == "text"
+                        and chip.get("text") in {"Reading", "Fully read", "Plan to read"}
+                    ],
                 )
-                self.assertEqual(reading["text"], "Reading")
 
-    def test_home_reading_chip_uses_top_right_and_hides_physical_progress(self):
-        """Home cards show reading status without purchase progress."""
+    def test_home_cards_show_unified_on_shelf_chip(self):
+        """Home comic/manga cards show the same On shelf label as libraries."""
         for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
             with self.subTest(media_type=media_type):
                 media = SimpleNamespace(
@@ -150,15 +138,37 @@ class MediaCardModelTest(TestCase):
                     },
                     media_type,
                 )
-                reading = next(
-                    chip
-                    for chip in chips
-                    if chip["kind"] == "text" and chip["position"] == "top-right"
+                shelf = next(chip for chip in chips if chip["kind"] == "physical")
+                self.assertEqual(shelf["text"], "On shelf")
+                self.assertEqual(shelf["position"], "top-right")
+                self.assertEqual(shelf["color"], "#fbbf24")
+
+    def test_home_physical_chip_visible_for_all_media_types(self):
+        """Every media type uses the same green On shelf chip when owned."""
+        for media_type in (
+            MediaTypes.GAME.value,
+            MediaTypes.BOOK.value,
+            MediaTypes.MOVIE.value,
+            MediaTypes.TV.value,
+            MediaTypes.SEASON.value,
+            MediaTypes.ANIME.value,
+            MediaTypes.COMIC_ISSUE.value,
+        ):
+            with self.subTest(media_type=media_type):
+                media = SimpleNamespace(physical_owned=True)
+                chips = _corner_chips(
+                    {
+                        "item": self.item,
+                        "media": media,
+                        "user": self.user,
+                        "home_row_id": "shelf",
+                    },
+                    media_type,
                 )
-                self.assertEqual(reading["text"], "Reading")
-                self.assertFalse(
-                    [chip for chip in chips if chip["kind"] == "physical"],
-                )
+                shelf = next(chip for chip in chips if chip["text"] == "On shelf")
+                self.assertEqual(shelf["kind"], "physical")
+                self.assertEqual(shelf["position"], "top-right")
+                self.assertEqual(shelf["color"], "#6ee7b7")
 
     def test_game_physical_chip_is_visible_top_right(self):
         """Games keep a visible On shelf mark on Home and library cards."""
@@ -185,7 +195,7 @@ class MediaCardModelTest(TestCase):
                 chip for chip in chips
                 if chip["text"] == "On shelf"
             )
-            self.assertEqual(shelf["kind"], "text")
+            self.assertEqual(shelf["kind"], "physical")
             self.assertEqual(shelf["position"], "top-right")
 
     def test_hover_actions(self):
