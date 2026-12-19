@@ -30,51 +30,6 @@ function openLink(href) {
   else window.location.assign(href);
 }
 
-function CollectionProgress({ initial, palette }) {
-  const [progress, setProgress] = useState(initial);
-  useEffect(() => {
-    setProgress(initial);
-  }, [initial]);
-  useEffect(() => {
-    if (!initial) return undefined;
-    const onUpdate = event => {
-      const detail = event.detail || {};
-      const isSeason = initial.mediaType === 'season';
-      const matches = isSeason
-        ? Number(detail.id) === Number(initial.instanceId)
-        : Number(detail.tv_id) === Number(initial.instanceId);
-      if (!matches) return;
-      const next = isSeason ? detail.season : detail.tv;
-      if (!next || next.watched == null || next.total == null) return;
-      setProgress(current => ({
-        ...current,
-        watched: next.watched,
-        total: next.total,
-        percent: next.percent ?? (next.total ? Math.round(next.watched / next.total * 100) : 0),
-      }));
-    };
-    window.addEventListener('detail-progress-updated', onUpdate);
-    return () => window.removeEventListener('detail-progress-updated', onUpdate);
-  }, [initial]);
-  if (!progress) return null;
-  const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
-  return <div className="detail-collection-progress bg-[var(--color-surface)] p-4 rounded-lg text-left"
-    data-collection-progress
-    data-collection-progress-media={progress.mediaType}
-    data-collection-progress-id={progress.instanceId}
-    data-collection-progress-tv={progress.tvId}>
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Your Progress</span>
-      <span className="text-sm font-medium text-[var(--color-text-secondary)]" data-collection-progress-text>{`${progress.watched}/${progress.total} episodes`}</span>
-    </div>
-    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]"
-      role="progressbar" aria-label="Your Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent}
-      data-collection-progress-bar>
-      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${percent}%` }} data-collection-progress-fill />
-    </div>
-  </div>;
-}
-
 function Card({ props }) {
   const { width } = useWindowDimensions();
   const carousel = useCarouselActive();
@@ -102,7 +57,10 @@ function Card({ props }) {
       return <DetailGameGroups franchises={model.franchises} collections={model.collections}
         franchiseTitle={model.labels?.franchises} collectionTitle={model.labels?.series || model.labels?.collections} {...common} />;
     case 'collection':
-      return <CollectionProgress initial={props.payload.collection_progress} palette={palette} />;
+      return <RowGroup palette={palette} variant="web">
+        {props.payload.collection_rows.map(row => <GroupedRow key={row.key} icon={row.key === 'seasons' ? actionIcons.fourSquare : actionIcons.list}
+          label={row.label} value={row.value} palette={palette} />)}
+      </RowGroup>;
     default:
       return null;
   }

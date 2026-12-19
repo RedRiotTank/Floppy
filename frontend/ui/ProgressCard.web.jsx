@@ -29,6 +29,7 @@ export function ProgressCard({ model, labels, onOpen }) {
   const percent = clamp(model?.percent);
   const rewatch = model?.rewatch || null;
   const subtitle = rewatch ? rewatch.label : model?.caughtUp ? text.caughtUp : null;
+  const progressText = model?.progressText || '';
   const glow = rewatch && clamp(rewatch.width) > 0;
 
   useEffect(() => {
@@ -68,10 +69,11 @@ export function ProgressCard({ model, labels, onOpen }) {
     <button type="button"
       className="detail-progress-card w-full cursor-pointer text-left"
       aria-haspopup="dialog"
-      aria-label={text.yourProgress}
+      aria-label={`${text.yourProgress}${progressText ? ` ${progressText}` : ''}`}
       aria-description={subtitle || undefined}
-      onClick={() => onOpen?.()}>
+      onClick={onOpen ? () => onOpen() : undefined}>
       <span className="detail-progress-card__title">{text.yourProgress}
+        {progressText ? <span className="detail-progress-card__count">{progressText}</span> : null}
         {subtitle ? <span className="detail-progress-card__sub">{subtitle}</span> : null}</span>
       <span className="detail-progress-card__bar"
         role="progressbar"

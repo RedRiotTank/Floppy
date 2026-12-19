@@ -342,63 +342,6 @@ def game_group_links(item=None, metadata=None, *, source=None):
     return linked
 
 
-def _collection_progress(context, media_type, viewer):
-    """Return watched-episode progress for the collection sidebar card."""
-    if media_type not in {"tv", "anime", "season"} or viewer is None:
-        return None
-    if context.get("public_view"):
-        return None
-    instance = context.get("current_instance")
-    if instance is None:
-        return None
-
-    from app.models import Season
-
-    if hasattr(context, "render_context"):
-        from app.templatetags.progress_tags import _value, detail_progress
-
-        display = detail_progress(context, instance)
-    else:
-        from app.services.progress_breakdown import build_progress_breakdown
-
-        display = build_progress_breakdown(
-            **({"season": instance} if media_type == "season" else {"tv": instance}),
-        )
-        _value = lambda source, name: source.get(name) if isinstance(source, dict) else getattr(source, name, None)
-
-    watched = _value(display, "watched")
-    total = _value(display, "total")
-    percent = _value(display, "percent")
-    if media_type == "season":
-        if watched is None:
-            watched = len(instance.watched_once_numbers)
-        if total is None:
-            total = getattr(instance, "max_progress", None)
-        tv_id = instance.related_tv_id
-        media_key = "season"
-    else:
-        if watched is None:
-            watched = getattr(instance, "watched_once_count", None)
-        if total is None:
-            total = getattr(instance, "max_progress", None)
-        tv_id = instance.id
-        media_key = "tv"
-    if watched is not None and total:
-        percent = round(watched / total * 100) if percent is None else percent
-        watched = int(watched)
-        total = int(total)
-        clamp = max(0, min(100, int(percent or 0)))
-        return {
-            "mediaType": media_key,
-            "instanceId": instance.id,
-            "tvId": tv_id,
-            "watched": watched,
-            "total": total,
-            "percent": clamp,
-        }
-    return None
-
-
 def web_sidebar_payload(context, kind, title=""):
     """Return the detail sidebar's data in the shape the shared React cards read.
 
@@ -466,9 +409,24 @@ def web_sidebar_payload(context, kind, title=""):
         }
         for genre in media.get("genres") or []
     ]
-    collection_progress = _collection_progress(context, media_type, viewer)
+    stats = context.get("collection_stats") or {}
+    collection_rows = []
+    for key, label in (
+        ("seasons", gettext("Collected seasons")),
+        ("episodes", gettext("Collected episodes")),
+    ):
+        if key == "seasons" and media_type == "season":
+            continue
+        if not stats:
+            continue
+        collected = stats.get(f"collected_{key}") or 0
+        total = stats.get(f"total_{key}") or 0
+        value = f"{collected}/{total}"
+        if total > 0:
+            value += f" \u2022 {round(collected * 100 / total)}%"
+        collection_rows.append({"key": key, "label": label, "value": value})
     return {"kind": kind, "title": title, "payload": primitive({
-        "collection_progress": collection_progress,
+        "collection_rows": collection_rows,
         "identity": {"media_type": media_type},
         "public_view": bool(context.get("public_view")),
         "secondary": {

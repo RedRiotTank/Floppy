@@ -63,10 +63,18 @@ function readModel(html) {
   }
 }
 
+function progressTextFrom(watched, total) {
+  if (watched == null || total == null) return undefined;
+  return `${watched}/${total} episodes`;
+}
+
 function cardFrom(model, current) {
   const summary = model?.summary || {};
   return {
     percent: summary.percent ?? current.percent,
+    watched: summary.watched ?? current.watched,
+    total: summary.total ?? current.total,
+    progressText: progressTextFrom(summary.watched, summary.total) || current.progressText || '',
     caughtUp: Boolean(summary.caughtUp),
     runKey: model?.runKey || '',
     rewatch: summary.rewatch || null,
@@ -194,10 +202,13 @@ function Adapter({ host, props }) {
       const sameSeason = isSeason && Number(detail.id) === Number(props.control?.instanceId);
       const sameShow = !isSeason && Number(detail.tv_id) === Number(props.control?.instanceId);
       const next = isSeason ? (sameSeason ? detail.season : null) : (sameShow ? detail.tv : null);
-      if (next && next.percent != null) {
+      if (next && (next.percent != null || next.watched != null)) {
         setCard(current => ({
           ...current,
-          percent: next.percent,
+          percent: next.percent ?? current.percent,
+          watched: next.watched ?? current.watched,
+          total: next.total ?? current.total,
+          progressText: progressTextFrom(next.watched, next.total) || current.progressText || '',
           caughtUp: next.caught_up != null ? Boolean(next.caught_up) : current.caughtUp,
         }));
       }
@@ -231,7 +242,7 @@ function Adapter({ host, props }) {
   const openExternal = url => { if (url) window.location.assign(url); };
 
   return <>
-    <ProgressCard model={card} labels={props.labels} onOpen={openDialog} />
+    <ProgressCard model={card} labels={props.labels} onOpen={props.control?.openUrl ? openDialog : undefined} />
     {open
       ? <ProgressDialog visible
         title={`${labels.yourProgress || props.labels?.yourProgress || ''} · ${props.control?.title || ''}`}

@@ -50,36 +50,14 @@ class WebSidebarPayloadTests(SimpleTestCase):
         # No viewer, no tallies: the count is unknown (None), not a false zero.
         self.assertEqual([entry["count"] for entry in entries], [None, None])
 
-    def test_collection_progress_is_watched_progress_for_shows_and_seasons(self):
-        """The collection sidebar carries one unified watched-episode bar."""
-        from types import SimpleNamespace
-        from unittest.mock import patch
-
-        tv = SimpleNamespace(id=10, related_tv_id=None)
-        season = SimpleNamespace(id=20, related_tv_id=10)
-        show_breakdown = SimpleNamespace(watched=1, total=4, percent=25)
-        season_breakdown = SimpleNamespace(watched=1, total=2, percent=50)
-        with patch(
-            "app.services.progress_breakdown.build_progress_breakdown",
-            side_effect=[show_breakdown, season_breakdown],
-        ):
-            show = web_sidebar_payload(
-                self.context(media_type="tv", current_instance=tv, user=SimpleNamespace(is_authenticated=True)),
-                "collection",
-            )
-            season_data = web_sidebar_payload(
-                self.context(media_type="season", current_instance=season, user=SimpleNamespace(is_authenticated=True)),
-                "collection",
-            )
-        self.assertEqual(
-            show["payload"]["collection_progress"],
-            {"mediaType": "tv", "instanceId": 10, "tvId": 10, "watched": 1, "total": 4, "percent": 25},
-        )
-        self.assertEqual(
-            season_data["payload"]["collection_progress"],
-            {"mediaType": "season", "instanceId": 20, "tvId": 10, "watched": 1, "total": 2, "percent": 50},
-        )
-        self.assertNotIn("collection_rows", show["payload"])
+    def test_collection_rows_skip_seasons_for_a_season(self):
+        """A season only reports episodes; a show reports both."""
+        stats = {"collected_seasons": 1, "total_seasons": 2, "collected_episodes": 3, "total_episodes": 4}
+        show = web_sidebar_payload(self.context(media_type="tv", collection_stats=stats), "collection")
+        season = web_sidebar_payload(self.context(media_type="season", collection_stats=stats), "collection")
+        self.assertEqual([row["key"] for row in show["payload"]["collection_rows"]], ["seasons", "episodes"])
+        self.assertEqual(show["payload"]["collection_rows"][0]["value"], "1/2 • 50%")
+        self.assertEqual([row["key"] for row in season["payload"]["collection_rows"]], ["episodes"])
 
     def test_heading_needs_no_data(self):
         """A heading carries only its title."""

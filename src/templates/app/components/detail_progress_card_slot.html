@@ -3,22 +3,23 @@
      class="detail-progress-card-slot"
      {% if progress_card_slot_oob %}hx-swap-oob="outerHTML"{% endif %}>
   {% if not public_view and current_instance %}
-    {% detail_progress current_instance as progress_display %}
+    {% detail_progress current_instance media_type as progress_display %}
+    {% if progress_display and progress_display.percent is not None %}
     {% detail_progress_card current_instance media_type as progress_card %}
-    {% if media_type == 'season' %}{% url 'season_progress_breakdown' current_instance.id as progress_url %}{% else %}{% url 'tv_progress_breakdown' current_instance.id as progress_url %}{% endif %}
-    {% if progress_display.percent is not None or current_instance.watched_once_percentage is not None %}
+    {% with progress_url=progress_card.control.openUrl %}
     {% with card_props_id="progress-detail-"|add:media_type|add:"-"|add:media.media_id|add:"-"|add:media.source %}
       {{ progress_card|json_script:card_props_id }}
       <div data-progress-detail-root data-props-id="{{ card_props_id }}"></div>
     {% endwith %}
     <div data-progress-detail-fallback
          class="relative"
-         x-data="{ percent: {{ progress_display.percent|default_if_none:current_instance.watched_once_percentage }}, rewatch: {{ progress_display.rewatch_percent|default_if_none:'null' }}, offset: {{ progress_display.rewatch_offset|unlocalize }}, width: {{ progress_display.rewatch_width|unlocalize }}, label: '{{ progress_display.rewatch_label|escapejs }}', runKey: '{{ progress_display.run_key|escapejs }}', caughtUp: {{ progress_display.caught_up|yesno:'true,false' }}, open: false, failed: false }"
-         @detail-progress-updated.window="if ($event.detail.tv_id === {% if media_type == 'season' %}{{ current_instance.related_tv_id }}{% else %}{{ current_instance.id }}{% endif %} || ($event.detail.id === {{ current_instance.id }} &amp;&amp; '{{ media_type }}' === 'season')) { htmx.ajax('GET', '{{ progress_url }}', { target: '#progress-breakdown-{{ current_instance.id }}-{{ media_type }}', swap: 'innerHTML' }) }"
+         x-data="{ percent: {{ progress_card.card.percent|unlocalize }}, rewatch: {{ progress_display.rewatch_percent|default_if_none:'null' }}, offset: {{ progress_display.rewatch_offset|unlocalize }}, width: {{ progress_display.rewatch_width|unlocalize }}, label: '{{ progress_display.rewatch_label|escapejs }}', runKey: '{{ progress_display.run_key|escapejs }}', caughtUp: {{ progress_display.caught_up|yesno:'true,false' }}, open: false, failed: false }"
+         @detail-progress-updated.window="if ({{ progress_url|yesno:'true,false' }} && ($event.detail.tv_id === {% if media_type == 'season' %}{{ current_instance.related_tv_id }}{% else %}{{ current_instance.id }}{% endif %} || ($event.detail.id === {{ current_instance.id }} &amp;&amp; '{{ media_type }}' === 'season'))) { htmx.ajax('GET', '{{ progress_url }}', { target: '#progress-breakdown-{{ current_instance.id }}-{{ media_type }}', swap: 'innerHTML' }) }"
          @rewatch-progress-resolved.window="if ($event.detail.id === {{ current_instance.id }} &amp;&amp; $event.detail.media_type === '{{ media_type }}') { const data = $event.detail; if (data.percent !== null) percent = data.percent; rewatch = data.rewatch; offset = data.offset; width = data.width; label = data.label; runKey = data.run_key; caughtUp = data.caught_up }"
          @keydown.escape.window="open = false">
       <button type="button"
               class="detail-progress-card w-full cursor-pointer text-left"
+              {% if progress_url %}
               hx-get="{{ progress_url }}"
               hx-target="#progress-breakdown-{{ current_instance.id }}-{{ media_type }}"
               hx-swap="innerHTML"
@@ -26,9 +27,10 @@
               @htmx:response-error="failed = true"
               @htmx:send-error="failed = true"
               aria-haspopup="dialog"
+              {% endif %}
               :aria-description="label"
               aria-label="{% translate 'Your progress' %}">
-        <span class="detail-progress-card__title">{% translate "Your Progress" %}<span class="detail-progress-card__sub"
+        <span class="detail-progress-card__title">{% translate "Your Progress" %}{% if progress_card.card.progressText %}<span class="detail-progress-card__count">{{ progress_card.card.progressText }}</span>{% endif %}<span class="detail-progress-card__sub"
       x-show="rewatch === null &amp;&amp; caughtUp"
       x-cloak>{% translate "Caught Up" %}</span><span class="detail-progress-card__sub"
       x-show="rewatch !== null"
@@ -53,7 +55,7 @@
       aria-valuemin="0"
       aria-valuemax="100"
       :aria-valuenow="rewatch"></span>
-        <strong class="detail-progress-card__value" x-text="percent + '%'">{{ progress_display.percent|default_if_none:current_instance.watched_once_percentage }}%</strong>
+        <strong class="detail-progress-card__value" x-text="percent + '%'">{{ progress_card.card.percent }}%</strong>
       </button>
       {# The card row clips overflow, so the tip is teleported to the body and placed from the icon's position. #}
       <div class="absolute right-3 top-3 z-10"
@@ -79,6 +81,7 @@
           </div>
         </template>
       </div>
+      {% if progress_url %}
       <template x-teleport="body">
         <div x-cloak
              x-show="open"
@@ -130,7 +133,9 @@
           </div>
         </div>
       </template>
+      {% endif %}
     </div>
+    {% endwith %}
     {% endif %}
   {% endif %}
 </div>

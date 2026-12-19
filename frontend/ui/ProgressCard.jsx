@@ -26,6 +26,7 @@ export function ProgressCard({ model, labels, palette, onOpen, variant }) {
   const percent = Math.max(0, Math.min(100, Number(model?.percent) || 0));
   const rewatch = model?.rewatch || null;
   const subtitle = rewatch ? rewatch.label : model?.caughtUp ? text.caughtUp : null;
+  const progressText = model?.progressText || '';
   return <View style={styles.root}>
     <Pressable accessibilityRole="button"
       accessibilityLabel={`${text.yourProgress}, ${percent}%${subtitle ? `, ${subtitle}` : ''}`}
@@ -36,6 +37,7 @@ export function ProgressCard({ model, labels, palette, onOpen, variant }) {
         backgroundColor: pressed ? colors.surfaceHover : detail ? (colors.watchedBg || colors.surface) : colors.surface,
       }, focused && colors.focusStyle]}>
       <Text style={[styles.title, { color: colors.text }]}>{text.yourProgress}
+        {progressText ? <Text style={[styles.count, { color: colors.textSecondary }]}>  {progressText}</Text> : null}
         {subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>  {subtitle}</Text> : null}
       </Text>
       <View style={styles.barRow}>
@@ -66,6 +68,7 @@ const styles = StyleSheet.create({
   detailCard: { height: 375 / 4, gap: 8 },
   detailValue: { fontSize: 18 },
   title: { fontSize: 14, fontWeight: '600' },
+  count: { fontSize: 12, fontWeight: '500' },
   subtitle: { fontSize: 12, fontWeight: '500' },
   value: { fontSize: 20, fontWeight: '700' },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },

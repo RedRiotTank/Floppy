@@ -10621,3 +10621,24 @@ html[data-viewport-inset] {
   padding: 0;
   color: #38bdf8;
 }
+
+/* The detail progress card is always visible and uses the green watched style,
+   including flat-top detail pages (manga, comics, etc.). */
+.detail-progress-card-slot:has(.detail-progress-card) {
+  display: block;
+  flex: 0 0 auto;
+  width: 22rem;
+}
+.detail-progress-card {
+  padding: 0.75rem 1rem;
+  border: 1px solid rgb(16 185 129 / 26%);
+  border-radius: 0.75rem;
+  background: rgb(16 185 129 / 10%);
+  color: var(--color-text);
+}
+.detail-progress-card__count {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}

@@ -13,9 +13,12 @@ from app.card_surfaces import card_context
 from app.media_card_model import card_model
 from app.models import (
     TV,
+    Anime,
+    Comic,
     Episode,
     Game,
     Item,
+    Manga,
     MediaTypes,
     Movie,
     Season,
@@ -67,6 +70,7 @@ class SeriesAndCollectionProgressTests(BreakdownTestCase):
             html.split('type="application/json">', 1)[1].split("</script>", 1)[0],
         )
         self.assertEqual(props["card"]["percent"], 25)
+        self.assertEqual(props["card"]["progressText"], "1/4 episodes")
         self.assertTrue(props["card"]["caughtUp"] is False)
         self.assertIn("detail-progress-card-slot-anime-", chips)
 
@@ -93,24 +97,132 @@ class SeriesAndCollectionProgressTests(BreakdownTestCase):
         )
         self.assertEqual(props["card"]["percent"], 50)
 
-    def test_collection_progress_partial_uses_literal_episode_count(self):
-        html = render_to_string(
-            "app/components/detail_collection_progress.html",
+
+
+class FlatProgressCardTests(TestCase):
+    """Flat anime, manga and comics use the same card, but only with a known total."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="flat-progress", password="x")
+
+    def render(self, instance, media_type, media=None):
+        media_payload = {
+            "media_id": instance.item.media_id,
+            "source": instance.item.source,
+            **(media or {}),
+        }
+        return render_to_string(
+            "app/components/detail_progress_card_slot.html",
             {
-                "progress": {
-                    "mediaType": "tv",
-                    "instanceId": 10,
-                    "tvId": 10,
-                    "watched": 3,
-                    "total": 24,
-                    "percent": 13,
-                },
+                "media": media_payload,
+                "media_type": media_type,
+                "current_instance": instance,
+                "public_view": False,
             },
         )
-        self.assertIn("Your Progress", html)
-        self.assertIn("3/24 episodes", html)
-        self.assertIn("bg-emerald-500", html)
-        self.assertIn('aria-valuenow="13"', html)
+
+    def props(self, html):
+        self.assertIn('type="application/json"', html)
+        return json.loads(
+            html.split('type="application/json">', 1)[1].split("</script>", 1)[0],
+        )
+
+    def test_flat_anime_card_shows_episode_counts_and_has_no_breakdown_link(self):
+        item = Item.objects.create(
+            media_id="soul-eater",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="Soul Eater",
+            provider_episode_count=51,
+        )
+        anime = Anime.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=30,
+        )
+        html = self.render(anime, MediaTypes.ANIME.value)
+        props = self.props(html)
+        self.assertEqual(props["card"]["watched"], 30)
+        self.assertEqual(props["card"]["total"], 51)
+        self.assertEqual(props["card"]["percent"], 59)
+        self.assertEqual(props["card"]["progressText"], "30/51 episodes")
+        self.assertEqual(props["control"]["openUrl"], "")
+        self.assertNotIn("hx-get=\"/progress/", html)
+
+    def test_flat_anime_without_a_total_renders_no_card(self):
+        item = Item.objects.create(
+            media_id="one-piece",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.ANIME.value,
+            title="One Piece",
+            provider_episode_count=None,
+        )
+        anime = Anime.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=783,
+        )
+        html = self.render(anime, MediaTypes.ANIME.value)
+        self.assertNotIn("data-progress-detail-root", html)
+        self.assertNotIn("detail-progress-card__title", html)
+
+    def test_manga_card_reports_chapters_and_hides_unknown_total(self):
+        item = Item.objects.create(
+            media_id="jujutsu",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Jujutsu Kaisen",
+            number_of_pages=272,
+        )
+        manga = Manga.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=9,
+        )
+        manga.max_progress = 272
+        html = self.render(manga, MediaTypes.MANGA.value, {"max_progress": 272})
+        props = self.props(html)
+        self.assertEqual(props["card"]["progressText"], "9/272 chapters")
+        self.assertEqual(props["card"]["percent"], 3)
+        self.assertEqual(props["control"]["openUrl"], "")
+
+        item_two = Item.objects.create(
+            media_id="berserk",
+            source=Sources.MAL.value,
+            media_type=MediaTypes.MANGA.value,
+            title="Berserk",
+        )
+        manga_two = Manga.objects.create(
+            item=item_two,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=5,
+        )
+        html = self.render(manga_two, MediaTypes.MANGA.value)
+        self.assertNotIn("data-progress-detail-root", html)
+        self.assertNotIn("detail-progress-card__title", html)
+
+    def test_comic_card_reports_issues(self):
+        item = Item.objects.create(
+            media_id="sandman",
+            source=Sources.COMICVINE.value,
+            media_type=MediaTypes.COMIC.value,
+            title="The Sandman",
+        )
+        comic = Comic.objects.create(
+            item=item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            progress=3,
+        )
+        comic.max_progress = 6
+        html = self.render(comic, MediaTypes.COMIC.value, {"max_progress": 6})
+        props = self.props(html)
+        self.assertEqual(props["card"]["progressText"], "3/6 issues")
+        self.assertEqual(props["card"]["percent"], 50)
 
 
 class EpisodeQuickToggleTests(TestCase):
