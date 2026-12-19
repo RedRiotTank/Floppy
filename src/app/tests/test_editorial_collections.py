@@ -762,6 +762,29 @@ class EditorialCollectionViewsTests(TestCase):
         self.assertTrue(ownership.physical_owned)
         self.assertEqual(ownership.comic_item_id, collection.item_id)
 
+    def test_collection_detail_page_renders_every_issue_without_pagination(self):
+        collection = editorial_collections.find_or_create_collection(
+            title="Long Collection",
+            publisher="Panini Comics",
+        )
+        for number in range(1, 61):
+            editorial_collections.upsert_collection_issue(
+                collection,
+                str(number),
+                title=f"Tomo {number}",
+                image=f"https://example.com/{number}.jpg",
+            )
+        response = self.client.get(
+            editorial_collections.collection_detail_url(collection),
+            {"fragment": "secondary"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["media"]["episodes"]), 60)
+        self.assertIsNone(response.context["episode_load_more"])
+        self.assertNotContains(response, "Show Episodes")
+        self.assertContains(response, "Tomo 1")
+        self.assertContains(response, "Tomo 60")
+
     def test_loose_item_detail_shows_collection_assign_panel(self):
         collection = editorial_collections.find_or_create_collection(
             title="Libros Grandes Sagas Marvel",

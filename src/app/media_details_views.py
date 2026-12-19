@@ -2321,10 +2321,14 @@ def media_details(
             media_metadata["episodes"],
             media_type=media_type,
         )
-        media_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
-            request,
-            media_metadata["episodes"],
-        )
+        if not (
+            media_type == MediaTypes.COMIC.value
+            and editorial_collection is not None
+        ):
+            media_metadata["episodes"], episode_load_more = _paginate_detail_episodes(
+                request,
+                media_metadata["episodes"],
+            )
 
     if media_type == MediaTypes.VIDEO.value and not render_secondary_only:
         from app.image_cache import rewrite_image_url
