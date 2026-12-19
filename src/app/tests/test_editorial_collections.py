@@ -308,6 +308,73 @@ class EditorialCollectionServiceTests(TestCase):
         self.assertEqual(again["collection"].pk, collection.pk)
         self.assertEqual(collection.issues.count(), 2)
 
+    def test_whakoom_import_chooses_the_series_that_covers_the_missing_range(self):
+        parsed = {
+            "source": "whakoom",
+            "source_id": "400059",
+            "source_url": "https://www.whakoom.com/ediciones/400059/spider-man",
+            "title": "Spider-Man / Miles Morales: Spider-Man (2016-)",
+            "publisher": "Panini Comics España",
+            "start_year": 2016,
+            "total_issues": 5,
+            "issues": [
+                {
+                    "source": "whakoom",
+                    "source_id": f"x:{number}",
+                    "number": str(number),
+                    "title": f"Whakoom {number}",
+                    "image": f"https://whakoom.example/{number}.jpg",
+                    "source_url": "",
+                }
+                for number in (1, 2)
+            ],
+        }
+        main_rows = [
+            {
+                "media_id": f"spiderman_2016_panini_{number}",
+                "title": f"SPIDERMAN (2016, PANINI) {number} : REAL {number}",
+                "image": f"https://tebeosfera.example/main-{number}.jpg",
+            }
+            for number in range(1, 6)
+        ]
+        wrong_rows = [
+            {
+                "media_id": "spiderman_2016_panini_-marvel_saga-_3",
+                "title": "SPIDERMAN (2016, PANINI) -MARVEL SAGA- 3 : WRONG SERIES",
+                "image": "https://tebeosfera.example/wrong-3.jpg",
+            },
+            {
+                "media_id": "spiderman_2016_panini_-marvel_saga-_4",
+                "title": "SPIDERMAN (2016, PANINI) -MARVEL SAGA- 4 : WRONG SERIES",
+                "image": "https://tebeosfera.example/wrong-4.jpg",
+            },
+        ]
+
+        def fake_search(query, page, results_per_page=24):
+            if query == "spider man miles morales":
+                return [], 0
+            if query == "spiderman 2016 panini":
+                return (main_rows + wrong_rows if page == 1 else []), 7
+            return [], 0
+
+        with (
+            patch("app.providers.whakoom.fetch_edition", return_value=parsed),
+            patch("app.providers.tebeosfera._search_rows", side_effect=fake_search),
+        ):
+            result = editorial_collections.import_whakoom_collection(self.user, "400059")
+        collection = result["collection"]
+        for number in (3, 4, 5):
+            issue = collection.issues.get(number=str(number))
+            self.assertEqual(issue.title, f"Real {number}")
+            self.assertEqual(
+                issue.image,
+                f"https://tebeosfera.example/main-{number}.jpg",
+            )
+            self.assertEqual(
+                issue.source_id,
+                f"spiderman_2016_panini_{number}",
+            )
+
     def test_whakoom_import_fills_missing_numbers_when_public_page_is_partial(self):
         parsed = {
             "source": "whakoom",

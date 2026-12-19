@@ -907,32 +907,109 @@ _SPANISH_TITLE_SMALL_WORDS = {
 }
 
 
-def _tebeosfera_query_terms(collection_title, publisher=""):
-    tokens = [
-        token
-        for token in identifiers.normalize_collection_title(collection_title).split()
-        if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
-    ]
-    if not tokens:
-        tokens = [
+def _tebeosfera_query_terms(collection_title, publisher="", start_year=None):
+    """Return a few Tebeosfera search queries for a collection title."""
+    normalized = identifiers.normalize_collection_title(collection_title)
+    tokens = list(
+        dict.fromkeys(
             token
-            for token in identifiers.normalize_collection_title(collection_title).split()
-            if len(token) > 1
-        ]
+            for token in normalized.split()
+            if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
+        ),
+    )
+    if not tokens:
+        tokens = list(
+            dict.fromkeys(
+                token for token in normalized.split() if len(token) > 1
+            ),
+        )
+
+    # Preserve hyphenated compounds ("Spider-Man" -> "spiderman") while also
+    # dropping split tokens ("spider man"), since Tebeosfera titles often use
+    # the compact form and require all query terms to match.
+    cleaned_title = re.sub(
+        r"\((?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)\d{2})?\)",
+        " ",
+        str(collection_title or ""),
+    )
+    compact_words = []
+    for raw_word in re.split(r"[\s/:;,.()\[\]|]+", cleaned_title):
+        word = re.sub(r"[^0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ]", "", raw_word).lower()
+        if (
+            word
+            and not word.isdigit()
+            and word not in _COLLECTION_QUERY_STOPWORDS
+            and len(word) > 1
+            and word not in compact_words
+        ):
+            compact_words.append(word)
+
+    publisher_words = [
+        token
+        for token in identifiers.normalize_text(
+            identifiers.canonical_publisher(publisher),
+        ).split()
+        if token
+        not in {
+            "comics",
+            "comic",
+            "editorial",
+            "ediciones",
+            "espana",
+            "spain",
+            "s",
+            "a",
+        }
+    ]
+    publisher_short = publisher_words[0] if publisher_words else ""
+
     queries = []
+
+    def add(parts):
+        query = " ".join(str(part) for part in parts if part).strip()
+        if query and query not in queries:
+            queries.append(query)
+
+    # Prefer a compact title + year + publisher query when the compact form
+    # differs from split tokens: Tebeosfera often stores "Spider-Man" as
+    # "SPIDERMAN (2016, PANINI)" and requires all query terms to match.
+    if compact_words != tokens and start_year:
+        add([compact_words[0], start_year, publisher_short])
     if tokens:
-        queries.append(" ".join(tokens))
-        if len(tokens) > 2:
-            queries.append(" ".join(tokens[1:]))
-        if len(tokens) > 1:
-            queries.append(" ".join(tokens[:-1]))
+        add(tokens)
+    if compact_words:
+        if start_year:
+            add([compact_words[0], start_year, publisher_short])
+            add(compact_words[:2])
+        if compact_words != tokens:
+            add(compact_words)
+        if start_year and publisher_short:
+            add([compact_words[0], publisher_short])
+        elif len(compact_words) > 2:
+            add(compact_words[1:3])
     if publisher:
-        publisher_norm = identifiers.normalize_text(publisher)
-        if publisher_norm and publisher_norm not in _COLLECTION_QUERY_STOPWORDS:
-            candidate = " ".join([*tokens, publisher_norm]).strip()
-            if candidate and candidate not in queries:
-                queries.append(candidate)
-    return list(dict.fromkeys(query for query in queries if query))[:4]
+        add([*tokens[:2], publisher_short])
+    return queries[:6]
+
+
+def _tebeosfera_series_identity(media_id, hints, fallback_number=None):
+    """Return a stable series slug and delivery number for a search row."""
+    media_id = str(media_id or "")
+    match = re.match(r"^(?P<prefix>.+?)[_-](?P<number>\d+)$", media_id)
+    series_key = match.group("prefix") if match else media_id
+    number = None
+    if match:
+        try:
+            number = int(match.group("number"))
+        except ValueError:
+            number = None
+    if number is None:
+        raw_number = identifiers.normalize_issue_number(
+            hints.get("collection_number") or fallback_number or "",
+        )
+        if raw_number.isdigit():
+            number = int(raw_number)
+    return series_key, number
 
 
 def _spanish_title_case(text):
@@ -961,70 +1038,170 @@ def _tebeosfera_issue_display_title(row_title, fallback=""):
     return _spanish_title_case(title) or fallback
 
 
-
 def _enrich_missing_issues_from_tebeosfera(
     collection,
     *,
     missing_numbers,
     collection_title,
     publisher="",
+    start_year=None,
+    end_year=None,
+    total_issues=None,
 ):
-    """Fill missing numeric slots from Tebeosfera's public search results."""
+    """Fill missing numeric slots from Tebeosfera's public search results.
+
+    Tebeosfera search returns every issue row of every matching series, so we
+    group rows by their catalog series slug and pick the series that covers the
+    most missing numbers (tie-broken by total coverage and title relevance).
+    This avoids mixing a collection with same-title subseries or reprints.
+    """
     if not missing_numbers:
         return set()
     from app.providers import tebeosfera
 
-    title_tokens = [
-        token
-        for token in identifiers.normalize_collection_title(collection_title).split()
-        if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
-    ]
-    if not title_tokens:
-        title_tokens = [
-            token
-            for token in identifiers.normalize_collection_title(collection_title).split()
-            if len(token) > 1
-        ]
-    if not title_tokens:
+    missing_numbers = {int(number) for number in missing_numbers if str(number).isdigit()}
+    if not missing_numbers:
         return set()
-    required_tokens = min(2, len(title_tokens))
-    rows_by_number = {}
-    for query in _tebeosfera_query_terms(collection_title, publisher):
-        try:
-            rows, _total = tebeosfera._search_rows(
-                query,
-                1,
-                results_per_page=100,
-            )
-        except Exception:
-            logger.warning(
-                "Tebeosfera collection enrichment failed for query=%s",
-                query,
-                exc_info=True,
-            )
-            continue
-        for row in rows:
-            hints = tebeosfera._parse_title_hints(
-                row.get("title", ""),
-                row.get("media_id", ""),
-            )
-            number = identifiers.normalize_issue_number(
-                hints.get("collection_number", ""),
-            )
-            if not number.isdigit() or int(number) not in missing_numbers:
-                continue
-            row_norm = identifiers.normalize_text(row.get("title"))
-            matched = [token for token in title_tokens if token in row_norm]
-            if len(matched) < required_tokens:
-                continue
-            rows_by_number.setdefault(int(number), row)
-            if set(rows_by_number) >= set(missing_numbers):
+    total_limit = _positive_int(total_issues) or max(missing_numbers)
+
+    normalized_title = identifiers.normalize_collection_title(collection_title)
+    title_tokens = list(
+        dict.fromkeys(
+            token
+            for token in normalized_title.split()
+            if token not in _COLLECTION_QUERY_STOPWORDS and len(token) > 1
+        ),
+    )
+    if not title_tokens:
+        title_tokens = list(
+            dict.fromkeys(
+                token for token in normalized_title.split() if len(token) > 1
+            ),
+        )
+    match_tokens = list(dict.fromkeys([*title_tokens, normalized_title.replace(" ", "")]))
+    match_tokens = [token for token in match_tokens if token]
+
+    groups = {}
+    seen_media_ids = set()
+    allowed_years = {
+        int(year)
+        for year in (start_year, end_year)
+        if year is not None and str(year).isdigit()
+    }
+
+    def group_score(group):
+        numbers = set(group["rows"])
+        covered_missing = len(numbers & missing_numbers)
+        total_covered = len(numbers)
+        return (
+            1 if group["year_match"] else 0,
+            covered_missing,
+            total_covered,
+            group["publisher_match"],
+            group["title_hits"],
+        )
+
+    def group_eligible(group):
+        if allowed_years and group["years"] and not group["year_match"]:
+            return False
+        return bool(group["rows"])
+
+    def best_group():
+        eligible = [group for group in groups.values() if group_eligible(group)]
+        if not eligible:
+            return None
+        return max(eligible, key=group_score)
+
+    queries = _tebeosfera_query_terms(
+        collection_title,
+        publisher,
+        start_year,
+    )
+    for query in queries:
+        for page in range(1, 5):
+            rows = []
+            for attempt in range(2):
+                try:
+                    rows, _total = tebeosfera._search_rows(
+                        query,
+                        page,
+                        results_per_page=100,
+                    )
+                    break
+                except Exception:
+                    if attempt == 0:
+                        continue
+                    logger.warning(
+                        "Tebeosfera collection enrichment failed for query=%s",
+                        query,
+                        exc_info=True,
+                    )
+                    rows = []
+            if not rows:
                 break
-        if set(rows_by_number) >= set(missing_numbers):
+            for row in rows:
+                media_id = str(row.get("media_id") or "")
+                if not media_id or media_id in seen_media_ids:
+                    continue
+                seen_media_ids.add(media_id)
+                hints = tebeosfera._parse_title_hints(
+                    row.get("title", ""),
+                    media_id,
+                )
+                series_key, number = _tebeosfera_series_identity(
+                    media_id,
+                    hints,
+                )
+                if series_key is None or number is None:
+                    continue
+                if not 1 <= number <= total_limit:
+                    continue
+                row_norm = identifiers.normalize_text(row.get("title"))
+                title_hits = sum(
+                    1
+                    for token in match_tokens
+                    if token and token in row_norm
+                )
+                if match_tokens and title_hits == 0:
+                    continue
+                group = groups.setdefault(
+                    series_key,
+                    {
+                        "rows": {},
+                        "title_hits": 0,
+                        "publisher_match": 0,
+                        "year_match": 0,
+                        "years": set(),
+                    },
+                )
+                group["rows"].setdefault(number, row)
+                group["title_hits"] = max(group["title_hits"], title_hits)
+                row_publisher = identifiers.publisher_key(hints.get("publisher"))
+                if row_publisher and row_publisher == identifiers.publisher_key(
+                    publisher,
+                ):
+                    group["publisher_match"] = 1
+                hint_year = hints.get("year")
+                try:
+                    parsed_year = int(hint_year) if hint_year else None
+                except (TypeError, ValueError):
+                    parsed_year = None
+                if parsed_year:
+                    group["years"].add(parsed_year)
+                    if allowed_years and parsed_year in allowed_years:
+                        group["year_match"] = 1
+            if len(rows) < 100:
+                break
+        winner = best_group()
+        if winner and missing_numbers <= set(winner["rows"]):
             break
 
+    winner = best_group()
+    if not winner or not (set(winner["rows"]) & missing_numbers):
+        return set()
     enriched = set()
-    for number, row in rows_by_number.items():
+    for number in sorted(set(winner["rows"]) & missing_numbers):
+        row = winner["rows"][number]
         display_title = _tebeosfera_issue_display_title(
             row.get("title", ""),
             fallback=f"{collection_title} #{number}",
@@ -1124,6 +1301,9 @@ def import_whakoom_collection(user, url_or_id):
                 missing_numbers=missing_numbers,
                 collection_title=collection.title,
                 publisher=collection.publisher,
+                start_year=collection.start_year,
+                end_year=collection.end_year,
+                total_issues=parsed_total,
             )
             seen_numbers.update(str(number) for number in enriched_numbers)
             for number in missing_numbers:
