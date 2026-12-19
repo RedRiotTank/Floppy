@@ -78,86 +78,10 @@ def _attach_cached_covers(custom_lists):
 @never_cache
 @require_GET
 def user_profile(request, username):
-    """Return the public profile page showing all public lists for a user."""
-    profile_user = get_object_or_404(User, username=username)
+    """Return the social profile page for a user."""
+    from users import social_views
 
-    # Get all public lists owned by this user
-    # Use a fresh query each time to avoid any caching issues
-    public_lists = list(
-        CustomList.objects.filter(
-            owner=profile_user,
-            visibility="public",
-        )
-        .select_related("owner")
-        .annotate(
-            items_count=Count("items", distinct=True),
-        )
-        .prefetch_related("collaborators", "items")
-        .order_by("-id")
-    )
-    _attach_cached_covers(public_lists)
-
-    tag_map = {}
-    for custom_list in public_lists:
-        tags = [
-            tag.strip()
-            for tag in (custom_list.tags or [])
-            if isinstance(tag, str) and tag.strip()
-        ]
-        if not tags:
-            tag_map.setdefault("Untagged", []).append(custom_list)
-            continue
-        for tag in tags:
-            tag_map.setdefault(tag, []).append(custom_list)
-
-    def _tag_sort_key(tag_name):
-        return (tag_name == "Untagged", tag_name.lower())
-
-    tag_sections = [
-        {"tag": tag_name, "lists": tag_map[tag_name]}
-        for tag_name in sorted(tag_map, key=_tag_sort_key)
-    ]
-
-    # Determine if this is the current user's own profile
-    is_own_profile = request.user.is_authenticated and request.user == profile_user
-
-    # Reviews row (issue #2449): public reviews for visitors, every review
-    # (including private/unlisted) on the owner's own profile.
-    review_entries = review_service.reviews_for_user(
-        profile_user,
-        visibilities=(
-            None if is_own_profile else [ReviewVisibility.PUBLIC]
-        ),
-    )
-    presented_reviews = review_service.apply_reviews_query(
-        [review_service.review_context(entry) for entry in review_entries]
-    )
-
-    # Determine base template: use public template for anonymous users, regular for authenticated
-    public_view = not request.user.is_authenticated
-    base_template = "base_public.html" if public_view else "base.html"
-
-    return render(
-        request,
-        "lists/user_profile.html",
-        {
-            "user": request.user,
-            "profile_user": profile_user,
-            "custom_lists": public_lists,
-            "tag_sections": tag_sections,
-            "is_own_profile": is_own_profile,
-            "public_view": public_view,
-            "base_template": base_template,
-            "profile_username": username,
-            "profile_reviews_props": {
-                "reviews": review_service.list_props(
-                    presented_reviews[:4], request.user, show_visibility=is_own_profile
-                ),
-                "labels": review_service.list_labels(),
-            },
-            "profile_reviews_count": len(presented_reviews),
-        },
-    )
+    return social_views.profile_view(request, username)
 
 
 @never_cache

@@ -543,6 +543,13 @@ class SessionDurationChoices(models.IntegerChoices):
     THREE_MONTHS = 7776000, _("90 days")
 
 
+class ProfileVisibility(models.TextChoices):
+    """Who may view a social profile and its public share link."""
+
+    PUBLIC = "public", _("Public")
+    PRIVATE = "private", _("Private")
+
+
 class User(AbstractUser):
     """Custom user model."""
 
@@ -551,6 +558,19 @@ class User(AbstractUser):
         default=False,
         db_index=True,
         help_text="Exclude this account from normal user pickers and sharing controls.",
+    )
+    bio = models.TextField(blank=True, default="", max_length=2000)
+    avatar = models.TextField(blank=True, default="")
+    profile_visibility = models.CharField(
+        max_length=10,
+        choices=ProfileVisibility.choices,
+        default=ProfileVisibility.PUBLIC,
+    )
+    profile_share_token = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
     )
 
     objects = FloppyUserManager()
@@ -2980,3 +3000,126 @@ from users.rating_scale_models import (  # noqa: E402, F401
     RatingCriterion,
     RatingScale,
 )
+
+
+class Follow(models.Model):
+    """A one-way follow relationship, pending approval for private profiles."""
+
+    class Status(models.TextChoices):
+        """Approval state of a follow relationship."""
+
+        PENDING = "pending", _("Pending")
+        ACCEPTED = "accepted", _("Accepted")
+
+    follower = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="following_relations",
+    )
+    following = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="follower_relations",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """One relationship per pair and fast lookup by target/status."""
+
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["follower", "following"],
+                name="users_follow_unique_pair",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["following", "status"]),
+            models.Index(fields=["follower", "status"]),
+        ]
+
+    def __str__(self):
+        """Return a readable follow label."""
+        return f"{self.follower_id} -> {self.following_id} ({self.status})"
+
+
+class ProfileShowcaseItem(models.Model):
+    """One of up to four chosen profile favorites for a media category."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="profile_showcase_items",
+    )
+    media_type = models.CharField(max_length=20, choices=MediaTypes.choices)
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name="profile_showcase_entries",
+    )
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Ordered slots, one item once, up to four positions per category."""
+
+        ordering = ["media_type", "position", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "item"],
+                name="users_profileshowcaseitem_unique_item",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "media_type", "position"],
+                name="users_profileshowcaseitem_unique_position",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "media_type", "position"]),
+        ]
+
+    def __str__(self):
+        """Return a readable showcase label."""
+        return f"{self.user_id}:{self.media_type}:{self.item_id}@{self.position}"
+
+
+class ItemPrivacy(models.Model):
+    """Per-user visibility switches for one saved library item."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="item_privacy_settings",
+    )
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name="privacy_settings",
+    )
+    hide_in_library = models.BooleanField(default=False)
+    hide_watched = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """One privacy row per user and item."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "item"],
+                name="users_itemprivacy_unique_item",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "item"]),
+        ]
+
+    def __str__(self):
+        """Return a readable privacy label."""
+        return f"{self.user_id}:{self.item_id}"

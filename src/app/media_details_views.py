@@ -110,6 +110,7 @@ from app.view_constants import (
     force_live_metadata_cache_key,
 )
 from lists.views_helpers import get_public_list_for_item
+from users import social
 
 logger = logging.getLogger(__name__)
 
@@ -2451,11 +2452,21 @@ def media_details(
                 owned_volumes if total_volumes > 0 else 0,
                 total_volumes,
             )
+    item_privacy = None
+    if (
+        not public_view
+        and request.user.is_authenticated
+        and current_instance is not None
+        and detail_item is not None
+    ):
+        item_privacy = social.item_privacy_for(request.user, detail_item)
     context = {
         "user": request.user,
         "media": media_metadata,
         "media_type": media_type,
         "match_item": detail_item,
+        "item_privacy": item_privacy,
+        "item_privacy_item": detail_item,
         "book_formats": book_formats,
         "book_formats_replaces": "format" if book_formats else "",
         "authors_linked": authors_linked,

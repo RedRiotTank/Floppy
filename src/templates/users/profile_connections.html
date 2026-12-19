@@ -1,0 +1,67 @@
+{% extends base_template %}
+{% load i18n %}
+
+{% block title %}
+  {{ connections_title }} · {{ profile_user.username }} - Floppy
+{% endblock title %}
+
+{% block content %}
+  <div class="mx-auto max-w-4xl space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        {% if profile_avatar %}
+          <img src="{{ profile_avatar }}" alt="" class="h-12 w-12 rounded-full object-cover">
+        {% else %}
+          <div class="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-lg font-bold text-white">
+            {{ profile_avatar_initial }}
+          </div>
+        {% endif %}
+        <div>
+          <h1 class="text-2xl font-bold">{{ connections_title }}</h1>
+          <a href="{{ profile_url }}" class="text-sm text-[var(--color-link)] hover:underline">{{ profile_user.username }}</a>
+        </div>
+      </div>
+      <div class="flex gap-2 text-sm">
+        <a href="{% url 'profile_followers' profile_user.username %}"
+           class="rounded-md px-3 py-1.5 {% if connections_title == 'Followers' %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %}">
+          {% translate "Followers" %}
+        </a>
+        <a href="{% url 'profile_following' profile_user.username %}"
+           class="rounded-md px-3 py-1.5 {% if connections_title == 'Following' %}bg-indigo-600 text-white{% else %}bg-[var(--color-surface-strong)] text-[var(--color-text)]{% endif %}">
+          {% translate "Following" %}
+        </a>
+      </div>
+    </div>
+
+    {% if connections %}
+      <div class="grid gap-3 sm:grid-cols-2">
+        {% for person in connections %}
+          <a href="{% url 'user_profile' person.username %}"
+             class="flex items-center gap-3 rounded-xl bg-[var(--color-surface)] p-4 transition hover:bg-[var(--color-surface-hover)]">
+            {% if person.avatar %}
+              <img src="{{ person.avatar }}" alt="" class="h-12 w-12 rounded-full object-cover">
+            {% else %}
+              <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-600 font-bold text-white">
+                {{ person.username|slice:":1"|upper }}
+              </div>
+            {% endif %}
+            <div class="min-w-0">
+              <p class="truncate font-medium text-[var(--color-text)]">{{ person.username }}</p>
+              {% if person.bio %}
+                <p class="line-clamp-2 text-xs text-[var(--color-text-muted)]">{{ person.bio }}</p>
+              {% endif %}
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="rounded-xl bg-[var(--color-surface)] p-10 text-center text-sm text-[var(--color-text-muted)]">
+        {% if connections_title == 'Followers' %}
+          {% translate "No followers yet." %}
+        {% else %}
+          {% translate "This user isn't following anyone yet." %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

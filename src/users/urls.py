@@ -5,6 +5,7 @@ from users import (
     onboarding_views,
     provider_views,
     server_port_views,
+    social_views,
     views,
 )
 
@@ -58,6 +59,25 @@ urlpatterns = [
     path("accounts/auth-config/", views.auth_config, name="auth_config"),
     path("accounts/password/recover/", views.password_recover, name="password_recover"),
     path("settings/account", views.account, name="account"),
+    path("profile", social_views.my_profile, name="my_profile"),
+    path("profile/settings", social_views.profile_settings, name="profile_settings"),
+    path("people", social_views.people_directory, name="people_directory"),
+    path("u/<str:token>", social_views.public_profile_view, name="public_profile"),
+    path("user/<str:username>/follow", social_views.follow_view, name="follow_user"),
+    path("user/<str:username>/unfollow", social_views.unfollow_view, name="unfollow_user"),
+    path("user/<str:username>/followers", social_views.followers_view, name="profile_followers"),
+    path("user/<str:username>/following", social_views.following_view, name="profile_following"),
+    path(
+        "follow-requests/<int:request_id>/accept",
+        social_views.accept_follow_request_view,
+        name="accept_follow_request",
+    ),
+    path(
+        "follow-requests/<int:request_id>/reject",
+        social_views.reject_follow_request_view,
+        name="reject_follow_request",
+    ),
+    path("item/privacy", social_views.item_privacy_view, name="item_privacy"),
     path("settings/users", views.manage_users, name="manage_users"),
     path(
         "settings/users/create",

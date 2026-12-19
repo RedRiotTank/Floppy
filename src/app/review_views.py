@@ -40,9 +40,18 @@ def review_detail(request, review_uuid):
     if entry is None or not review_service.visible_to(entry, request.user):
         raise Http404
 
+    owner = review_service.owner_of(entry)
     is_owner = (
-        request.user.is_authenticated and review_service.owner_of(entry) == request.user
+        request.user.is_authenticated and owner == request.user
     )
+    if not is_owner and owner is not None:
+        from users import social
+
+        if not social.is_profile_visible_to(request.user, owner):
+            raise Http404
+        item = review_service.item_of(entry)
+        if item is not None and social.item_hidden_for_others(owner, item.pk):
+            raise Http404
 
     if request.method == "POST":
         if not is_owner:
@@ -142,9 +151,21 @@ def user_reviews(request, username):
     if is_own_profile:
         entries = review_service.reviews_for_user(profile_user)
     else:
+        from users import social
+
+        if not social.is_profile_visible_to(request.user, profile_user):
+            return redirect("user_profile", username=profile_user.username)
         entries = review_service.reviews_for_user(
             profile_user, visibilities=[ReviewVisibility.PUBLIC]
         )
+        hidden_ids = social.hidden_review_item_ids(profile_user)
+        if hidden_ids:
+            entries = [
+                entry
+                for entry in entries
+                if getattr(review_service.item_of(entry), "id", None)
+                not in hidden_ids
+            ]
     presented = review_service.apply_reviews_query(
         [review_service.review_context(entry) for entry in entries]
     )

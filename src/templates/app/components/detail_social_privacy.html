@@ -1,0 +1,37 @@
+{% load i18n %}
+<div id="detail-social-privacy" class="mb-6 rounded-lg bg-[var(--color-surface)] p-4">
+  <div class="mb-3 flex items-center gap-2">
+    {% include "app/icons/shield.svg" with classes="w-4 h-4 shrink-0 text-indigo-400" %}
+    <h2 class="text-sm font-semibold text-[var(--color-text)]">{% translate "Privacy" %}</h2>
+  </div>
+  <form method="post"
+        action="{% url 'item_privacy' %}?next={{ request.get_full_path|urlencode }}"
+        class="space-y-3">
+    {% csrf_token %}
+    <input type="hidden" name="item_id" value="{{ item.pk }}">
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <label class="flex cursor-pointer items-start gap-2 text-xs text-[var(--color-text-secondary)]">
+      <input type="checkbox"
+             name="hide_in_library"
+             value="1"
+             {% if item_privacy.hide_in_library %}checked{% endif %}
+             class="mt-0.5 rounded border-gray-600 bg-[var(--color-surface-strong)]">
+      <span>{% translate "Hide from others that this is in my library" %}</span>
+    </label>
+    <label class="flex cursor-pointer items-start gap-2 text-xs text-[var(--color-text-secondary)]">
+      <input type="checkbox"
+             name="hide_watched"
+             value="1"
+             {% if item_privacy.hide_watched %}checked{% endif %}
+             class="mt-0.5 rounded border-gray-600 bg-[var(--color-surface-strong)]">
+      <span>{% translate "Hide from others that I have watched/read/played it" %}</span>
+    </label>
+    <p class="text-[11px] text-[var(--color-text-muted)]">
+      {% translate "These options only change what other people see on your profile and public link." %}
+    </p>
+    <button type="submit"
+            class="w-full rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+      {% translate "Save privacy" %}
+    </button>
+  </form>
+</div>

@@ -12,9 +12,21 @@
 {% block settings_content %}
   <div class="space-y-6">
     <div class="bg-[var(--color-surface)] rounded-lg p-6">
-      <div class="flex items-center mb-5">
-        {% include "app/icons/person.svg" with classes="w-6 h-6 text-[var(--color-link)] mr-3" %}
-        <h2 class="text-xl font-semibold">{% translate "Profile Information" %}</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div class="flex items-center">
+          {% include "app/icons/person.svg" with classes="w-6 h-6 text-[var(--color-link)] mr-3" %}
+          <h2 class="text-xl font-semibold">{% translate "Profile Information" %}</h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="{% url 'user_profile' user.username %}"
+             class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+            {% translate "View profile" %}
+          </a>
+          <a href="{% url 'profile_settings' %}"
+             class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+            {% translate "Profile settings" %}
+          </a>
+        </div>
       </div>
 
       {% if user_form.non_field_errors %}

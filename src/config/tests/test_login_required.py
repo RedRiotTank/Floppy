@@ -102,6 +102,23 @@ class LoginRequiredConfigurationTests(TestCase):
                 f"Expected HTTP 200 for anonymous GET to {endpoint}, got {response.status_code}",
             )
 
+    def test_anonymous_public_profile_and_share_link_return_200(self):
+        """Public profiles and their shareable links must load without login."""
+        from users import social
+
+        for path in [
+            reverse("user_profile", args=[self.user.username]),
+            reverse("profile_followers", args=[self.user.username]),
+            reverse("profile_following", args=[self.user.username]),
+        ]:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+        token = social.ensure_profile_share_token(self.user)
+        response = self.client.get(
+            reverse("public_profile", kwargs={"token": token}),
+        )
+        self.assertEqual(response.status_code, 200)
+
     def test_anonymous_public_list_detail_returns_200(self):
         """Public list details must remain accessible by ID and slug without authentication."""
         for ref in [str(self.public_list.id), self.public_list.public_slug]:

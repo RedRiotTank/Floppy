@@ -1,6 +1,5 @@
 {% extends base_template %}
 {% load i18n %}
-
 {% load static %}
 {% load app_tags %}
 
@@ -9,49 +8,329 @@
 {% endblock title %}
 
 {% block content %}
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold mb-2">{{ profile_user.username }}</h1>
-    {% if custom_lists or not profile_reviews_count %}
-      <p class="text-[var(--color-text-muted)]">{% translate "Public Lists" %}</p>
+  <div class="mx-auto max-w-6xl space-y-8">
+    <header class="rounded-2xl bg-[var(--color-surface)] p-6">
+      <div class="flex flex-col gap-6 sm:flex-row sm:items-start">
+        <div class="shrink-0">
+          {% if profile_avatar %}
+            <img src="{{ profile_avatar }}"
+                 alt="{{ profile_user.username }}"
+                 class="h-24 w-24 rounded-full border border-[var(--color-surface-border)] object-cover">
+          {% else %}
+            <div class="flex h-24 w-24 items-center justify-center rounded-full bg-indigo-600 text-3xl font-bold text-white">
+              {{ profile_avatar_initial }}
+            </div>
+          {% endif %}
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 class="text-3xl font-bold">{{ profile_user.username }}</h1>
+              <p class="mt-1 text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+                {% if is_profile_public %}{% translate "Public profile" %}{% else %}{% translate "Private profile" %}{% endif %}
+                {% if public_link_access %} · {% translate "Shared link" %}{% endif %}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              {% if is_own_profile %}
+                <a href="{% url 'profile_settings' %}"
+                   class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+                  {% translate "Edit profile" %}
+                </a>
+                <a href="{% url 'people_directory' %}"
+                   class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+                  {% translate "Find people" %}
+                </a>
+              {% elif follow_state.can_follow %}
+                {% if follow_state.is_following %}
+                  <form method="post" action="{% url 'unfollow_user' profile_user.username %}" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit"
+                            class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+                      {% translate "Unfollow" %}
+                    </button>
+                  </form>
+                {% elif follow_state.is_pending %}
+                  <span class="rounded-full bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-300">
+                    {% translate "Follow request pending" %}
+                  </span>
+                  <form method="post" action="{% url 'unfollow_user' profile_user.username %}" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit"
+                            class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+                      {% translate "Cancel request" %}
+                    </button>
+                  </form>
+                {% else %}
+                  <form method="post" action="{% url 'follow_user' profile_user.username %}" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit"
+                            class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                      {% if is_profile_public %}{% translate "Follow" %}{% else %}{% translate "Request to follow" %}{% endif %}
+                    </button>
+                  </form>
+                {% endif %}
+              {% elif not user.is_authenticated %}
+                <a href="{% url 'account_login' %}?next={{ request.path|urlencode }}"
+                   class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+                  {% translate "Sign in to follow" %}
+                </a>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if profile_bio %}
+            <p class="mt-4 whitespace-pre-line text-sm leading-relaxed text-[var(--color-text-secondary)]">{{ profile_bio }}</p>
+          {% endif %}
+
+          <div class="mt-4 flex flex-wrap items-center gap-4 text-sm">
+            <a href="{% url 'profile_followers' profile_user.username %}"
+               class="text-[var(--color-text-secondary)] hover:text-[var(--color-link)]">
+              <strong class="text-[var(--color-text)]">{{ followers_count }}</strong> {% translate "Followers" %}
+            </a>
+            <a href="{% url 'profile_following' profile_user.username %}"
+               class="text-[var(--color-text-secondary)] hover:text-[var(--color-link)]">
+              <strong class="text-[var(--color-text)]">{{ following_count }}</strong> {% translate "Following" %}
+            </a>
+          </div>
+
+          {% if is_own_profile and is_profile_public and profile_public_link %}
+            <div class="mt-4 rounded-lg border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-3">
+              <p class="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                {% translate "Public profile link" %}
+              </p>
+              <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+                {% translate "Anyone with this link can see your profile and public library without signing in." %}
+              </p>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <input id="profile-public-link" type="text" readonly value="{{ profile_public_link }}"
+                       class="min-w-0 flex-1 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-2 py-1.5 text-xs text-[var(--color-text)]"
+                       onfocus="this.select()">
+                <button type="button"
+                        class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                        onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('profile-public-link').value)">
+                  {% translate "Copy link" %}
+                </button>
+              </div>
+            </div>
+          {% elif is_own_profile and not is_profile_public %}
+            <p class="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              {% translate "Your profile is private. Only accepted followers can see your showcase, ratings and library. Switch to a public profile in your profile settings to enable a public share link." %}
+            </p>
+          {% endif %}
+        </div>
+      </div>
+    </header>
+
+    {% if is_own_profile and pending_requests %}
+      <section class="rounded-2xl bg-[var(--color-surface)] p-6">
+        <h2 class="mb-4 text-xl font-bold">{% translate "Follow requests" %}</h2>
+        <div class="space-y-3">
+          {% for relation in pending_requests %}
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--color-surface-strong)] p-3">
+              <div class="flex min-w-0 items-center gap-3">
+                {% if relation.follower.avatar %}
+                  <img src="{{ relation.follower.avatar }}" alt="" class="h-10 w-10 rounded-full object-cover">
+                {% else %}
+                  <div class="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
+                    {{ relation.follower.username|slice:":1"|upper }}
+                  </div>
+                {% endif %}
+                <div class="min-w-0">
+                  <a href="{% url 'user_profile' relation.follower.username %}"
+                     class="font-medium text-[var(--color-text)] hover:text-[var(--color-link)]">{{ relation.follower.username }}</a>
+                  {% if relation.follower.bio %}
+                    <p class="line-clamp-1 text-xs text-[var(--color-text-muted)]">{{ relation.follower.bio }}</p>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <form method="post" action="{% url 'accept_follow_request' relation.pk %}" class="m-0">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit"
+                          class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+                    {% translate "Accept" %}
+                  </button>
+                </form>
+                <form method="post" action="{% url 'reject_follow_request' relation.pk %}" class="m-0">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit"
+                          class="rounded-md bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+                    {% translate "Decline" %}
+                  </button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if profile_locked %}
+      <section class="rounded-2xl bg-[var(--color-surface)] p-10 text-center">
+        <div class="mx-auto max-w-md">
+          <h2 class="text-xl font-semibold">{% translate "This profile is private" %}</h2>
+          <p class="mt-2 text-sm text-[var(--color-text-muted)]">
+            {% if profile_access == "pending" %}
+              {% translate "Your follow request is waiting for approval. Once accepted, you can see this profile's showcase, ratings and library." %}
+            {% elif profile_access == "login" %}
+              {% translate "Sign in and send a follow request to see this profile's showcase, ratings and library." %}
+            {% else %}
+              {% translate "Send a follow request and wait for approval to see this profile's showcase, ratings and library." %}
+            {% endif %}
+          </p>
+          {% if profile_access == "login" %}
+            <a href="{% url 'account_login' %}?next={{ request.path|urlencode }}"
+               class="mt-4 inline-flex rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+              {% translate "Sign in" %}
+            </a>
+          {% endif %}
+        </div>
+      </section>
+    {% else %}
+      {% if showcase_sections %}
+        {% for section in showcase_sections %}
+          <section aria-label="{{ section.label }}">
+            <div class="mb-4 flex items-center gap-2">
+              <h2 class="text-xl font-bold">{{ section.label }}</h2>
+              <span class="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">{% translate "Showcase" %}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {% for entry in section.entries %}
+                <a href="{{ entry.href }}"
+                   class="group overflow-hidden rounded-xl bg-[var(--color-surface)] shadow-sm transition hover:bg-[var(--color-surface-hover)]">
+                  <div class="aspect-[2/3] bg-[var(--color-surface-strong)]">
+                    {% if entry.image %}
+                      <img src="{{ entry.image|image_url }}" alt="{{ entry.title }}" loading="lazy"
+                           class="h-full w-full object-cover">
+                    {% endif %}
+                  </div>
+                  <div class="p-3">
+                    <p class="line-clamp-2 text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-link)]">{{ entry.title }}</p>
+                    <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                      {% if entry.status_label %}<span>{{ entry.status_label }}</span>{% endif %}
+                      {% if entry.score_display %}<span class="text-yellow-300">★ {{ entry.score_display }}</span>{% endif %}
+                    </div>
+                  </div>
+                </a>
+              {% endfor %}
+            </div>
+          </section>
+        {% endfor %}
+      {% endif %}
+
+      {% if rating_sections %}
+        <section aria-label="{% translate "Ratings" %}">
+          <h2 class="mb-4 text-xl font-bold">{% translate "Ratings" %}</h2>
+          <div class="space-y-5">
+            {% for section in rating_sections %}
+              <div>
+                <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{{ section.label }}</h3>
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {% for entry in section.entries %}
+                    <a href="{{ entry.href }}"
+                       class="group flex items-center gap-3 rounded-lg bg-[var(--color-surface)] p-2 transition hover:bg-[var(--color-surface-hover)]">
+                      <div class="h-16 w-11 shrink-0 overflow-hidden rounded bg-[var(--color-surface-strong)]">
+                        {% if entry.image %}
+                          <img src="{{ entry.image|image_url }}" alt="" loading="lazy" class="h-full w-full object-cover">
+                        {% endif %}
+                      </div>
+                      <div class="min-w-0">
+                        <p class="line-clamp-2 text-xs font-semibold text-[var(--color-text)] group-hover:text-[var(--color-link)]">{{ entry.title }}</p>
+                        <p class="mt-1 text-xs font-medium text-yellow-300">★ {{ entry.score_display }}</p>
+                      </div>
+                    </a>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if profile_reviews_count %}
+        <section aria-label="{% translate "Reviews" %}">
+          <div class="mb-4 flex items-center gap-2">
+            <h2 class="text-xl font-bold">{% translate "Reviews" %}</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">{{ profile_reviews_count }}</span>
+            <a href="{% url 'user_reviews' username=profile_username %}"
+               class="ml-auto text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{% translate "See all" %}</a>
+          </div>
+          {{ profile_reviews_props|json_script:"profile-reviews-props" }}
+          <div data-review-list-root data-props-id="profile-reviews-props"></div>
+        </section>
+      {% endif %}
+
+      {% if library_sections %}
+        <section aria-label="{% translate "Library" %}">
+          <div class="mb-4 flex flex-wrap items-center gap-2">
+            <h2 class="text-xl font-bold">{% translate "Library" %}</h2>
+            <span class="text-xs text-[var(--color-text-muted)]">{{ library_total }} {% translate "items" %}</span>
+          </div>
+          <div class="space-y-5">
+            {% for section in library_sections %}
+              <details open class="rounded-xl bg-[var(--color-surface)] p-4">
+                <summary class="cursor-pointer text-sm font-semibold text-[var(--color-text)]">
+                  {{ section.label }} <span class="ml-1 text-xs font-normal text-[var(--color-text-muted)]">({{ section.entries|length }})</span>
+                </summary>
+                <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                  {% for entry in section.entries %}
+                    <a href="{{ entry.href }}"
+                       class="group overflow-hidden rounded-lg bg-[var(--color-surface-strong)] transition hover:opacity-90">
+                      <div class="aspect-[2/3] bg-[var(--color-surface-muted)]">
+                        {% if entry.image %}
+                          <img src="{{ entry.image|image_url }}" alt="{{ entry.title }}" loading="lazy"
+                               class="h-full w-full object-cover">
+                        {% endif %}
+                      </div>
+                      <div class="p-2">
+                        <p class="line-clamp-2 text-xs font-medium text-[var(--color-text)] group-hover:text-[var(--color-link)]">{{ entry.title }}</p>
+                        {% if entry.status_label or entry.score_display %}
+                          <p class="mt-0.5 flex flex-wrap gap-1 text-[11px] text-[var(--color-text-muted)]">
+                            {% if entry.status_label %}<span>{{ entry.status_label }}</span>{% endif %}
+                            {% if entry.score_display %}<span class="text-yellow-300">★ {{ entry.score_display }}</span>{% endif %}
+                          </p>
+                        {% endif %}
+                      </div>
+                    </a>
+                  {% endfor %}
+                </div>
+              </details>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if custom_lists %}
+        <section aria-label="{% translate "Public Lists" %}">
+          <h2 class="mb-4 text-xl font-bold">{% translate "Public Lists" %}</h2>
+          {% for section in tag_sections %}
+            <div class="mb-6">
+              <div class="mb-4 flex items-center gap-2">
+                <h3 class="text-lg font-semibold text-[var(--color-text)]">{% translate section.tag %}</h3>
+                <span class="text-xs text-[var(--color-text-muted)]">
+                  {% blocktranslate trimmed with value_1=section.lists|length count count=section.lists|length %}{{ value_1 }} list{% plural %}{{ value_1 }} lists{% endblocktranslate %}
+                </span>
+              </div>
+              <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {% include "lists/components/list_grid.html" with custom_lists=section.lists %}
+              </div>
+            </div>
+          {% endfor %}
+        </section>
+      {% endif %}
+
+      {% if not showcase_sections and not rating_sections and not profile_reviews_count and not library_sections and not custom_lists %}
+        <div class="rounded-2xl bg-[var(--color-surface)] p-10 text-center">
+          <h2 class="text-xl font-semibold">{% translate "Nothing shared yet" %}</h2>
+          <p class="mt-2 text-sm text-[var(--color-text-muted)]">{% translate "This profile does not have any public library, ratings, reviews or lists yet." %}</p>
+        </div>
+      {% endif %}
     {% endif %}
   </div>
-
-  {% if custom_lists %}
-    {% for section in tag_sections %}
-      <div class="mb-6">
-        <div class="flex items-center gap-2 mb-4">
-          <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate section.tag %}</h2>
-          <span class="text-xs text-[var(--color-text-muted)]">
-            {% blocktranslate trimmed with value_1=section.lists|length count count=section.lists|length %}{{ value_1 }} list{% plural %}{{ value_1 }} lists{% endblocktranslate %}
-          </span>
-        </div>
-        <div class="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-          {% include "lists/components/list_grid.html" with custom_lists=section.lists %}
-        </div>
-      </div>
-    {% endfor %}
-  {% elif not profile_reviews_count %}
-    <div class="flex flex-col items-center justify-center py-16 bg-[var(--color-surface)] rounded-lg">
-      <div class="text-center max-w-md mx-auto p-6">
-        <div class="bg-[var(--color-surface-strong)] rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-          {% include "app/icons/list-add.svg" with classes="w-8 h-8 text-[var(--color-text-muted)]" %}
-        </div>
-        <h3 class="text-xl font-semibold mb-2">{% translate "No Public Lists" %}</h3>
-        <p class="text-[var(--color-text-muted)]">{% translate "This user hasn't shared any public lists yet." %}</p>
-      </div>
-    </div>
-  {% endif %}
-
-  {% if profile_reviews_count %}
-    <section class="mt-10" aria-label="{% translate "Reviews" %}">
-      <div class="flex items-center gap-2 mb-4">
-        <h2 class="text-lg font-semibold text-[var(--color-text)]">{% translate "Reviews" %}</h2>
-        <span class="text-xs text-[var(--color-text-muted)]">{{ profile_reviews_count }}</span>
-        <a href="{% url 'user_reviews' username=profile_username %}"
-           class="ml-auto text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">{% translate "See all" %}</a>
-      </div>
-      {{ profile_reviews_props|json_script:"profile-reviews-props" }}
-      <div data-review-list-root data-props-id="profile-reviews-props"></div>
-    </section>
-  {% endif %}
 {% endblock content %}

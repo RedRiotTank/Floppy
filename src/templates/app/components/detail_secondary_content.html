@@ -140,6 +140,9 @@
         {% include "app/components/detail_manga_progress.html" with media=media media_type=media_type current_instance=current_instance user=user %}
         {% include "app/components/detail_physical_ownership.html" with media=media media_type=media_type current_instance=current_instance user=user %}
       {% endif %}
+      {% if not public_view|default:False and current_instance and item_privacy %}
+        {% include "app/components/detail_social_privacy.html" with item=item_privacy_item item_privacy=item_privacy %}
+      {% endif %}
 
       {% if migrated_grouped_item and not current_instance and media_type == MediaTypes.ANIME.value %}
       <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-4 mb-6">

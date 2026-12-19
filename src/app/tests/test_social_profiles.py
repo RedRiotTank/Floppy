@@ -1,0 +1,326 @@
+"""Social profiles, follows, public links, showcase and per-item privacy."""
+
+from io import BytesIO
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
+
+from app import local_covers
+from app.models import (
+    Item,
+    MediaTypes,
+    Movie,
+    Sources,
+    Status,
+)
+from app.services import reviews as review_service
+from users import social
+from users.models import (
+    Follow,
+    ItemPrivacy,
+    ProfileShowcaseItem,
+    ProfileVisibility,
+    User,
+)
+
+
+def _png_upload(name="avatar.png"):
+    output = BytesIO()
+    Image.new("RGB", (8, 8), "blue").save(output, format="PNG")
+    return SimpleUploadedFile(name, output.getvalue(), content_type="image/png")
+
+
+class SocialProfileTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="alice",
+            password="test-pass-123",
+        )
+        self.viewer = User.objects.create_user(
+            username="bob",
+            password="test-pass-123",
+        )
+        self.movies = []
+        for number, title in enumerate(
+            ["First Movie", "Second Movie", "Third Movie", "Fourth Movie", "Fifth Movie"],
+            start=1,
+        ):
+            item = Item.objects.create(
+                media_id=f"movie-{number}",
+                source=Sources.MANUAL.value,
+                media_type=MediaTypes.MOVIE.value,
+                title=title,
+                image="https://image.tmdb.org/t/p/w500/poster.jpg",
+            )
+            Movie.objects.create(
+                item=item,
+                user=self.owner,
+                status=Status.COMPLETED.value,
+                score=9 - number * 0.5 if number < 5 else 5,
+                end_date=timezone.now(),
+                notes=f"Public review of {title}" if number == 1 else "",
+            )
+            self.movies.append(item)
+        self.movie_row = Movie.objects.get(item=self.movies[0], user=self.owner)
+        review_service.set_review_publication(self.movie_row, "public", False)
+
+    def test_profile_shows_bio_avatar_showcase_and_library(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("profile_settings"),
+            {
+                "bio": "I love movies and comics.",
+                "profile_visibility": ProfileVisibility.PUBLIC,
+                "avatar": _png_upload(),
+                "showcase_present_movie": "1",
+                "showcase_movie": [str(item.pk) for item in self.movies],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.bio, "I love movies and comics.")
+        self.assertTrue(local_covers.is_local(self.owner.avatar))
+        self.assertEqual(
+            ProfileShowcaseItem.objects.filter(user=self.owner).count(),
+            4,
+        )
+        profile = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertEqual(profile.status_code, 200)
+        self.assertContains(profile, "I love movies and comics.")
+        self.assertContains(profile, self.owner.avatar)
+        self.assertContains(profile, "First Movie")
+        self.assertContains(profile, "Fourth Movie")
+        self.assertContains(profile, "Public profile link")
+        entries = social.build_library_entries(self.owner, for_owner=True)
+        showcase = social.showcase_groups(self.owner, entries)
+        self.assertEqual(len(showcase), 1)
+        self.assertEqual(
+            [entry["title"] for entry in showcase[0]["entries"]],
+            ["First Movie", "Second Movie", "Third Movie", "Fourth Movie"],
+        )
+
+    def test_public_profile_link_works_anonymously_and_only_while_public(self):
+        path = social.public_profile_path(self.owner)
+        self.assertTrue(path.startswith("/u/"))
+        self.client.logout()
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "alice")
+        self.assertContains(response, "First Movie")
+        self.assertContains(response, "Public review of First Movie")
+
+        self.owner.profile_visibility = ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_private_profile_hides_reviews_board_and_review_detail(self):
+        self.owner.profile_visibility = ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.logout()
+        board = self.client.get(
+            reverse("user_reviews", kwargs={"username": self.owner.username}),
+        )
+        self.assertEqual(board.status_code, 302)
+        self.assertEqual(
+            board["Location"],
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        detail = self.client.get(
+            reverse(
+                "review_detail",
+                kwargs={"review_uuid": self.movie_row.review_uuid},
+            ),
+        )
+        self.assertEqual(detail.status_code, 404)
+
+        Follow.objects.create(
+            follower=self.viewer,
+            following=self.owner,
+            status=Follow.Status.ACCEPTED,
+        )
+        self.client.force_login(self.viewer)
+        self.assertEqual(
+            self.client.get(
+                reverse("user_reviews", kwargs={"username": self.owner.username}),
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    "review_detail",
+                    kwargs={"review_uuid": self.movie_row.review_uuid},
+                ),
+            ).status_code,
+            200,
+        )
+
+    def test_regenerate_link_rotates_token(self):
+        old_path = social.public_profile_path(self.owner)
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("profile_settings"),
+            {"action": "regenerate_link"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.owner.refresh_from_db()
+        new_path = social.public_profile_path(self.owner)
+        self.assertNotEqual(old_path, new_path)
+        self.assertEqual(self.client_class().get(old_path).status_code, 404)
+        self.assertEqual(self.client_class().get(new_path).status_code, 200)
+
+    def test_public_follow_auto_accepts_and_unfollow_removes(self):
+        self.client.force_login(self.viewer)
+        response = self.client.post(
+            reverse("follow_user", args=[self.owner.username]),
+        )
+        self.assertEqual(response.status_code, 302)
+        relation = Follow.objects.get(follower=self.viewer, following=self.owner)
+        self.assertEqual(relation.status, Follow.Status.ACCEPTED)
+        self.assertContains(
+            self.client.get(reverse("user_profile", args=[self.owner.username])),
+            "Unfollow",
+        )
+        self.client.post(reverse("unfollow_user", args=[self.owner.username]))
+        self.assertFalse(
+            Follow.objects.filter(follower=self.viewer, following=self.owner).exists(),
+        )
+
+    def test_private_profile_requires_acceptance(self):
+        self.owner.profile_visibility = ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_login(self.viewer)
+
+        locked = self.client.get(reverse("user_profile", args=[self.owner.username]))
+        self.assertEqual(locked.status_code, 200)
+        self.assertContains(locked, "This profile is private")
+        self.assertNotContains(locked, "First Movie")
+
+        self.client.post(reverse("follow_user", args=[self.owner.username]))
+        relation = Follow.objects.get(follower=self.viewer, following=self.owner)
+        self.assertEqual(relation.status, Follow.Status.PENDING)
+        pending = self.client.get(reverse("user_profile", args=[self.owner.username]))
+        self.assertNotContains(pending, "First Movie")
+        self.assertContains(pending, "Follow request pending")
+
+        self.client.force_login(self.owner)
+        own = self.client.get(reverse("user_profile", args=[self.owner.username]))
+        self.assertContains(own, "Follow requests")
+        self.assertContains(own, "bob")
+        accepted = self.client.post(
+            reverse("accept_follow_request", args=[relation.pk]),
+        )
+        self.assertEqual(accepted.status_code, 302)
+        relation.refresh_from_db()
+        self.assertEqual(relation.status, Follow.Status.ACCEPTED)
+
+        self.client.force_login(self.viewer)
+        unlocked = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertContains(unlocked, "First Movie")
+        self.assertNotContains(unlocked, "This profile is private")
+
+    def test_followers_and_following_pages(self):
+        Follow.objects.create(
+            follower=self.viewer,
+            following=self.owner,
+            status=Follow.Status.ACCEPTED,
+        )
+        self.client.force_login(self.owner)
+        followers = self.client.get(
+            reverse("profile_followers", args=[self.owner.username]),
+        )
+        self.assertEqual(followers.status_code, 200)
+        self.assertContains(followers, "bob")
+        following = self.client.get(
+            reverse("profile_following", args=[self.owner.username]),
+        )
+        self.assertEqual(following.status_code, 200)
+        self.assertContains(following, "This user isn't following anyone yet.")
+
+    def test_item_privacy_hides_library_watched_rating_and_review(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("item_privacy") + "?next=/",
+            {
+                "item_id": self.movies[0].pk,
+                "hide_in_library": "1",
+                "hide_watched": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        privacy = ItemPrivacy.objects.get(user=self.owner, item=self.movies[0])
+        self.assertTrue(privacy.hide_in_library)
+        self.assertTrue(privacy.hide_watched)
+
+        self.client.logout()
+        profile = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertEqual(profile.status_code, 200)
+        self.assertNotContains(profile, "First Movie")
+        self.assertNotContains(profile, "Public review of First Movie")
+        detail = self.client.get(
+            reverse(
+                "review_detail",
+                kwargs={"review_uuid": self.movie_row.review_uuid},
+            ),
+        )
+        self.assertEqual(detail.status_code, 404)
+
+        self.client.force_login(self.owner)
+        own = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertContains(own, "First Movie")
+
+    def test_hide_watched_only_keeps_item_but_hides_status_score_and_review(self):
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("item_privacy") + "?next=/",
+            {"item_id": self.movies[0].pk, "hide_watched": "1"},
+        )
+        self.client.logout()
+        profile = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertContains(profile, "First Movie")
+        self.assertNotContains(profile, "Public review of First Movie")
+        entries = social.build_library_entries(self.owner)
+        first = next(
+            entry
+            for entry in entries["movie"]
+            if entry["item_id"] == self.movies[0].pk
+        )
+        self.assertEqual(first["status_label"], "")
+        self.assertEqual(first["score_display"], "")
+        self.assertFalse(first["completed"])
+
+    def test_people_directory_lists_active_users(self):
+        self.client.force_login(self.viewer)
+        response = self.client.get(reverse("people_directory"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "alice")
+        self.assertEqual(
+            [person.username for person in response.context["people"]],
+            ["alice"],
+        )
+
+    def test_profile_page_has_private_link_disabled(self):
+        self.owner.profile_visibility = ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_login(self.owner)
+        response = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertNotContains(response, "Public profile link")
+        self.assertContains(response, "Only accepted followers")
+        settings = self.client.get(reverse("profile_settings"))
+        self.assertNotContains(settings, "Copy link")

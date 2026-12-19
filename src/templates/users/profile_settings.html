@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load app_tags %}
+
+{% block title %}
+  {% translate "Profile settings - Floppy" %}
+{% endblock title %}
+
+{% block content %}
+  <div class="mx-auto max-w-5xl space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-3xl font-bold">{% translate "Profile settings" %}</h1>
+        <p class="mt-1 text-sm text-[var(--color-text-muted)]">
+          {% translate "Choose how other people see your profile, avatar, bio, showcase and library." %}
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="{% url 'user_profile' user.username %}"
+           class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+          {% translate "View profile" %}
+        </a>
+        <a href="{% url 'account' %}"
+           class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+          {% translate "Account settings" %}
+        </a>
+      </div>
+    </div>
+
+    {% if errors %}
+      <div class="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
+        {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="space-y-6">
+      {% csrf_token %}
+      <section class="rounded-2xl bg-[var(--color-surface)] p-6">
+        <h2 class="mb-4 text-xl font-semibold">{% translate "Identity" %}</h2>
+        <div class="flex flex-col gap-6 sm:flex-row">
+          <div class="shrink-0">
+            {% if profile_avatar %}
+              <img src="{{ profile_avatar }}" alt="{{ user.username }}"
+                   class="h-24 w-24 rounded-full border border-[var(--color-surface-border)] object-cover">
+            {% else %}
+              <div class="flex h-24 w-24 items-center justify-center rounded-full bg-indigo-600 text-3xl font-bold text-white">
+                {{ user.username|slice:":1"|upper }}
+              </div>
+            {% endif %}
+          </div>
+          <div class="min-w-0 flex-1 space-y-4">
+            <div>
+              <label for="profile-avatar" class="block text-sm font-medium text-[var(--color-text-secondary)]">
+                {% translate "Profile icon" %}
+              </label>
+              <input id="profile-avatar" type="file" name="avatar" accept="image/jpeg,image/png,image/webp"
+                     class="mt-1 block w-full text-sm text-[var(--color-text-secondary)]">
+              <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+                {% translate "JPEG, PNG or WebP, up to 10 MB. The icon is stored locally." %}
+              </p>
+              {% if profile_avatar %}
+                <label class="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                  <input type="checkbox" name="remove_avatar" value="1" class="rounded border-gray-600 bg-[var(--color-surface)]">
+                  {% translate "Remove current icon" %}
+                </label>
+              {% endif %}
+            </div>
+            <div>
+              <label for="profile-bio" class="block text-sm font-medium text-[var(--color-text-secondary)]">
+                {% translate "Bio" %}
+              </label>
+              <textarea id="profile-bio" name="bio" rows="4" maxlength="2000"
+                        placeholder="{% translate 'Tell people a little about yourself...' %}"
+                        class="mt-1 w-full rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)]">{{ profile_bio }}</textarea>
+              <p class="mt-1 text-xs text-[var(--color-text-muted)]">{% translate "Up to 2000 characters." %}</p>
+            </div>
+            <div>
+              <label for="profile-visibility" class="block text-sm font-medium text-[var(--color-text-secondary)]">
+                {% translate "Profile visibility" %}
+              </label>
+              <select id="profile-visibility" name="profile_visibility"
+                      class="mt-1 w-full rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)]">
+                <option value="public" {% if profile_visibility == "public" %}selected{% endif %}>
+                  {% translate "Public — anyone can see your profile; you can create a public link" %}
+                </option>
+                <option value="private" {% if profile_visibility == "private" %}selected{% endif %}>
+                  {% translate "Private — only accepted followers can see your profile" %}
+                </option>
+              </select>
+              <p class="mt-1 text-xs text-[var(--color-text-muted)]">
+                {% translate "A private profile asks people to send a follow request that you accept or decline." %}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="rounded-2xl bg-[var(--color-surface)] p-6">
+        <div class="mb-4">
+          <h2 class="text-xl font-semibold">{% translate "Showcase" %}</h2>
+          <p class="mt-1 text-sm text-[var(--color-text-muted)]">
+            {% blocktranslate with limit=showcase_limit %}Choose up to {{ limit }} favorites for each category. If you do not pick any, your Favorites tag is shown automatically.{% endblocktranslate %}
+          </p>
+        </div>
+        {% if showcase_categories %}
+          <div class="space-y-5">
+            {% for category in showcase_categories %}
+              <fieldset class="rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-3"
+                        data-showcase-group="{{ category.media_type }}">
+                <legend class="px-1 text-sm font-semibold text-[var(--color-text)]">
+                  {{ category.label }}
+                  <span class="ml-1 text-xs font-normal text-[var(--color-text-muted)]">
+                    <span data-showcase-count>{{ category.selected_count }}</span>/{{ showcase_limit }}
+                  </span>
+                </legend>
+                <input type="hidden" name="showcase_present_{{ category.media_type }}" value="1">
+                <div class="mt-2 grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {% for entry in category.entries %}
+                    <label class="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-[var(--color-surface-hover)]">
+                      <input type="checkbox"
+                             name="showcase_{{ category.media_type }}"
+                             value="{{ entry.item_id }}"
+                             data-showcase-checkbox
+                             class="shrink-0 rounded border-gray-600 bg-[var(--color-surface)]"
+                             {% if entry.item_id in category.selected_ids %}checked{% endif %}>
+                      <span class="h-12 w-8 shrink-0 overflow-hidden rounded bg-[var(--color-surface)]">
+                        {% if entry.image %}
+                          <img src="{{ entry.image|image_url }}" alt="" loading="lazy" class="h-full w-full object-cover">
+                        {% endif %}
+                      </span>
+                      <span class="min-w-0">
+                        <span class="block truncate text-xs font-medium text-[var(--color-text)]">{{ entry.title }}</span>
+                        {% if entry.score_display %}
+                          <span class="block text-[11px] text-yellow-300">★ {{ entry.score_display }}</span>
+                        {% endif %}
+                      </span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-sm text-[var(--color-text-muted)]">
+            {% translate "Add some items to your library to choose a showcase." %}
+          </p>
+        {% endif %}
+      </section>
+
+      <div class="flex justify-end">
+        <button type="submit"
+                class="rounded-md bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">
+          {% translate "Save profile" %}
+        </button>
+      </div>
+    </form>
+
+    {% if public_link_url %}
+      <section class="rounded-2xl bg-[var(--color-surface)] p-6">
+        <h2 class="text-xl font-semibold">{% translate "Public link" %}</h2>
+        <p class="mt-1 text-sm text-[var(--color-text-muted)]">
+          {% translate "Anyone with this link can view your profile and public library without signing in. It works only while your profile is public." %}
+        </p>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <input id="profile-settings-public-link" type="text" readonly value="{{ public_link_url }}"
+                 class="min-w-0 flex-1 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-xs text-[var(--color-text)]"
+                 onfocus="this.select()">
+          <button type="button"
+                  class="rounded-md bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700"
+                  onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('profile-settings-public-link').value)">
+            {% translate "Copy link" %}
+          </button>
+        </div>
+        <form method="post" class="mt-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="regenerate_link">
+          <button type="submit"
+                  class="rounded-md bg-[var(--color-surface-strong)] px-3 py-2 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)]">
+            {% translate "Regenerate link" %}
+          </button>
+        </form>
+      </section>
+    {% elif profile_visibility != "public" %}
+      <p class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+        {% translate "Your profile is private, so the public link is disabled. Make your profile public to generate one." %}
+      </p>
+    {% endif %}
+  </div>
+
+  <script>
+    (function() {
+      document.querySelectorAll('[data-showcase-group]').forEach((group) => {
+        const boxes = [...group.querySelectorAll('[data-showcase-checkbox]')];
+        const counter = group.querySelector('[data-showcase-count]');
+        const limit = {{ showcase_limit }};
+        const sync = () => {
+          const checked = boxes.filter((box) => box.checked);
+          boxes.forEach((box) => {
+            box.disabled = !box.checked && checked.length >= limit;
+          });
+          if (counter) counter.textContent = String(checked.length);
+        };
+        boxes.forEach((box) => box.addEventListener('change', sync));
+        sync();
+      });
+    })();
+  </script>
+{% endblock content %}
