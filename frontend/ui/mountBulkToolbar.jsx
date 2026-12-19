@@ -84,6 +84,15 @@ function Toolbar({ config }) {
       items: config.lists.map(list => ({ label: list.label, onSelect: () => run(config.listUrl, { custom_list_id: list.id }) })) },
     { key: 'collection', icon: 'collection', label: 'Add to Collection',
       onSelect: () => run(config.collectionUrl, {}) },
+    ...(config.editorialCollectionUrl ? [{
+      key: 'editorial_collection', icon: 'collection', label: 'Assign to editorial collection', showLabel: true,
+      onSelect: () => open({
+        kind: 'editorial_collection',
+        url: config.editorialCollectionUrl,
+        csrfToken: config.csrfToken,
+        collections: config.editorialCollections || [],
+      }),
+    }] : []),
     { key: 'tag', icon: 'tag', label: 'Apply Tag', empty: 'No tags yet.',
       onSelect: () => open({
         kind: 'tag',

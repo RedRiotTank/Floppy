@@ -80,6 +80,7 @@ DETAIL_LAYOUT_FAMILIES = {
                 "Information column",
                 ("history", "Your history"),
                 ("details", "Details"),
+                ("editorial_collection", "Editorial collection"),
                 ("genres", "Genres"),
                 ("studios", "Studios"),
                 ("collection", "Collection"),
@@ -158,6 +159,7 @@ DETAIL_LAYOUT_FAMILIES = {
                 "Information column",
                 ("history", "Your history"),
                 ("details", "Details"),
+                ("editorial_collection", "Editorial collection"),
                 ("genres", "Genres"),
                 ("studios", "Studios"),
                 ("collection", "Collection"),
@@ -176,6 +178,7 @@ DETAIL_LAYOUT_FAMILIES = {
             "sidebar": _zone(
                 "Information column",
                 ("details", "Details"),
+                ("editorial_collection", "Editorial collection"),
                 ("authors", "Authors"),
                 ("collection", "Collection"),
             ),

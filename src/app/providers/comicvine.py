@@ -479,6 +479,8 @@ def search_issues(query, page, user=None):
                     "title": title,
                     "image": get_image(item),
                     "year": cover_date[:4] if cover_date else None,
+                    "collection_name": volume_name,
+                    "collection_number": issue_number,
                 }
             )
 
@@ -547,6 +549,8 @@ def comic_issue(media_id, user=None):
             "source_url": response.get("site_detail_url"),
             "media_type": MediaTypes.COMIC_ISSUE.value,
             "title": title,
+            "collection_name": volume_name,
+            "collection_number": issue_number,
             "max_progress": 1,
             "image": get_image(response),
             "synopsis": get_synopsis(response),

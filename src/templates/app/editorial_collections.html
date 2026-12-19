@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}
+  {% translate "Editorial collections - Floppy" %}
+{% endblock title %}
+
+{% block content %}
+  <div class="space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-[var(--color-text)]">{% translate "Editorial collections" %}</h1>
+        <p class="mt-1 text-sm text-[var(--color-text-muted)]">
+          {% translate "Group loose comics and books into numbered Spanish editorial lines and track owned versus missing deliveries." %}
+        </p>
+      </div>
+      <a href="{% url 'collection_list' %}"
+         class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]">
+        {% translate "Back to Collection" %}
+      </a>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <form method="get" class="rounded-lg bg-[var(--color-surface)] p-4">
+        <label for="editorial-collection-search" class="mb-2 block text-sm font-semibold text-[var(--color-text)]">
+          {% translate "Search collections" %}
+        </label>
+        <div class="flex gap-2">
+          <input id="editorial-collection-search"
+                 type="search"
+                 name="q"
+                 value="{{ query }}"
+                 placeholder="{% translate 'Title, publisher, issue, Legal Deposit...' %}"
+                 class="min-w-0 flex-1 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+          <button type="submit"
+                  class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+            {% translate "Search" %}
+          </button>
+        </div>
+        <p class="mt-2 text-xs text-[var(--color-text-muted)]">
+          {% translate "You can also filter with publisher:Forum coleccion:\"Libros Grandes Sagas Marvel\" year:1994 number:8 or a Depósito Legal like M-12345-1994." %}
+        </p>
+      </form>
+
+      <form method="post"
+            action="{% url 'editorial_collection_import' %}"
+            class="rounded-lg bg-[var(--color-surface)] p-4">
+        {% csrf_token %}
+        <label for="whakoom-edition-url" class="mb-2 block text-sm font-semibold text-[var(--color-text)]">
+          {% translate "Import from Whakoom" %}
+        </label>
+        <div class="flex gap-2">
+          <input id="whakoom-edition-url"
+                 type="url"
+                 name="url"
+                 required
+                 placeholder="https://www.whakoom.com/ediciones/4034/..."
+                 class="min-w-0 flex-1 rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]">
+          <button type="submit"
+                  class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+            {% translate "Import" %}
+          </button>
+        </div>
+        <p class="mt-2 text-xs text-[var(--color-text-muted)]">
+          {% translate "Reads the public edition page and its numbered comic list. Existing loose items with matching titles are linked automatically." %}
+        </p>
+      </form>
+    </div>
+
+    {% if rows %}
+      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {% for row in rows %}
+          {% with collection=row.collection summary=row.summary %}
+          <div class="flex flex-col rounded-lg bg-[var(--color-surface)] p-4 shadow-sm">
+            <div class="flex-1">
+              <h2 class="text-lg font-semibold text-[var(--color-text)]">
+                {% if summary.href %}
+                  <a href="{{ summary.href }}" class="hover:text-[var(--color-link)]">{{ collection.title }}</a>
+                {% else %}
+                  {{ collection.title }}
+                {% endif %}
+              </h2>
+              <p class="mt-1 text-sm text-[var(--color-text-muted)]">
+                {% if collection.publisher %}{{ collection.publisher }}{% endif %}
+                {% if collection.start_year %} · {{ collection.start_year }}{% if collection.end_year and collection.end_year != collection.start_year %}–{{ collection.end_year }}{% endif %}{% endif %}
+                {% if collection.format %} · {{ collection.format }}{% endif %}
+              </p>
+              {% if row.issue %}
+                <p class="mt-2 text-xs text-[var(--color-text-secondary)]">
+                  {% translate "Matching issue" %}: #{{ row.issue.number }} {{ row.issue.title }}
+                </p>
+              {% endif %}
+            </div>
+            <div class="mt-4 flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+              <span class="rounded-full bg-[var(--color-surface-muted)] px-2 py-1">{{ summary.issue_count }} {% translate "issues" %}</span>
+              <span class="rounded-full bg-emerald-500/15 px-2 py-1 text-emerald-300">{{ summary.owned_count }} {% translate "owned" %}</span>
+              <span class="rounded-full bg-amber-500/15 px-2 py-1 text-amber-300">{{ summary.missing_count }} {% translate "missing" %}</span>
+              <span class="rounded-full bg-[var(--color-surface-muted)] px-2 py-1">{{ summary.kind }}</span>
+            </div>
+            <div class="mt-4 flex items-center justify-between gap-2">
+              <span class="text-xs text-[var(--color-text-muted)]">{{ summary.source }}</span>
+              {% if summary.href %}
+                <a href="{{ summary.href }}"
+                   class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+                  {% translate "Open collection" %}
+                </a>
+              {% endif %}
+            </div>
+          </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="rounded-lg border border-dashed border-[var(--color-surface-border)] p-8 text-center text-sm text-[var(--color-text-muted)]">
+        {% if query %}
+          {% translate "No editorial collections match that search." %}
+        {% else %}
+          {% translate "No editorial collections yet. Import one from Whakoom or assign a comic to a new collection from its detail page." %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

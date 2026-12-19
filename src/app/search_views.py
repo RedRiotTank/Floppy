@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils.translation import gettext, ngettext
 from django.views.decorators.http import require_GET
 
-from app import helpers
+from app import helpers, identifiers
 from app.library_query import LibraryQueryExecutor
 from app.library_query.adapters import from_media_list_filters
 from app.library_query.filters import shows_with_collected_episodes
@@ -41,7 +41,7 @@ from app.models import (
     Sources,
 )
 from app.providers import openlibrary, services, tebeosfera
-from app.services import metadata_resolution
+from app.services import editorial_collections, metadata_resolution
 from app.templatetags import app_tags
 from app.templatetags.app_tags import (
     image_url,
@@ -186,11 +186,21 @@ _BARCODE_RE = re.compile(r"\d{8,18}|\d{9}[\dX]")
 
 
 def _barcode_owned_items(user, media_type, query):
-    """Return the user's ``media_type`` items whose Barcode field matches *query*.
+    """Return owned items matching a Barcode or Depósito Legal query.
 
     A scan reads the 12 or 13 digit code, while a CLZ export may carry a 2 or
     5 digit supplement after it, so a stored barcode matches on its start.
     """
+    legal_deposit = identifiers.normalize_legal_deposit(query)
+    if legal_deposit and re.search(r"[A-Za-z]", str(query or "")):
+        return list(
+            Item.objects.filter(
+                legal_deposit=legal_deposit,
+                media_type=media_type,
+            )
+            .select_related("floppy_identity")
+            .order_by("title", "id"),
+        )
     code = re.sub(r"[\s-]", "", query).upper()
     if not _BARCODE_RE.fullmatch(code):
         return []
@@ -370,6 +380,12 @@ def _local_media_results(
     """
     # Every status plus "no status", so an imported rating with no status and
     # a collected-only item both count (the media list's "everything" view).
+    parsed_query = identifiers.parse_search_query(query)
+    library_search = (
+        parsed_query.free_text
+        if parsed_query.has_filters
+        else query
+    )
     filters = MediaListFilters(
         statuses=tuple(
             value
@@ -377,7 +393,7 @@ def _local_media_results(
             if value != MediaStatusChoices.ALL
         ),
         include_no_status=True,
-        search=query,
+        search=library_search,
         sort="title",
         direction="asc",
     )
@@ -424,6 +440,34 @@ def _local_media_results(
     tagged_only = _tagged_untracked_items(user, media_type, query, executor.matches())
     total = library_total + tagged_only.count() if count_total else 0
     merged = _merge_by_title(entries, tagged_only, limit)
+    collection_by_item_id = {}
+    if media_type in (MediaTypes.COMIC.value, MediaTypes.BOOK.value) and (
+        parsed_query.has_filters or parsed_query.free_text
+    ):
+        collection_rows = editorial_collections.search_collections(
+            user,
+            parsed_query,
+            media_type=media_type,
+            limit=limit,
+        )
+        existing_ids = {entry.item_id for entry in merged}
+        added = []
+        for row in collection_rows:
+            collection = row["collection"]
+            item = collection.item
+            if item is None or item.pk in existing_ids:
+                continue
+            if item.media_type != media_type:
+                continue
+            added.append(MediaListEntry(item=item, media=None))
+            collection_by_item_id[item.pk] = row["summary"]
+            existing_ids.add(item.pk)
+            if len(added) >= limit:
+                break
+        if added:
+            merged = _merge_by_title([*merged, *added], [], limit)
+            if count_total:
+                total += len(added)
 
     if media_type == MediaTypes.ANIME.value:
         for entry in merged:
@@ -436,14 +480,16 @@ def _local_media_results(
             [entry.media for entry in merged if entry.media is not None],
             media_type,
         )
-    results = [
-        {
+    results = []
+    for entry in merged:
+        result = {
             "item": entry.item,
             "media": entry.media,
             "matched_title": _matched_title(entry.item, query, user),
         }
-        for entry in merged
-    ]
+        if entry.item_id in collection_by_item_id:
+            result["editorial_collection"] = collection_by_item_id[entry.item_id]
+        results.append(result)
     return results, total
 
 
@@ -558,14 +604,20 @@ def _all_scope_barcode_groups(request, query, groups):
 
     barcode = services._normalize_barcode_candidate(query)
     isbn = barcode["isbn"] if barcode and barcode.get("kind") == "isbn" else None
-    if isbn:
+    legal_deposit = (
+        barcode["legal_deposit"]
+        if barcode and barcode.get("kind") == "legal_deposit"
+        else None
+    )
+    if isbn or legal_deposit:
+        identifier_query = isbn or query
         for media_type in (t for t in BARCODE_SEARCH_TYPES if t in enabled):
             source = metadata_resolution.metadata_default_source(user, media_type)
             try:
                 with services.interactive_request_scope():
                     data = services.search(
                         media_type,
-                        isbn,
+                        identifier_query,
                         1,
                         source,
                         user=user,
@@ -573,27 +625,28 @@ def _all_scope_barcode_groups(request, query, groups):
                     )
             except (services.ProviderNotConfiguredError, services.ProviderAPIError) as exc:
                 logger.warning(
-                    "ISBN search skipped for media_type=%s: %s",
+                    "Identifier search skipped for media_type=%s: %s",
                     media_type,
                     exception_summary(exc),
                 )
                 continue
             add_online_results(media_type, data.get("results") or [])
 
-        # The Open Library ISBN endpoint knows the exact Spanish edition even
-        # when the user's default manga/comic provider only knows the series.
-        for media_type in (MediaTypes.MANGA.value, MediaTypes.COMIC.value):
-            if media_type not in enabled:
-                continue
-            if metadata_resolution.metadata_default_source(user, media_type) == Sources.OPENLIBRARY.value:
-                continue
-            exact = openlibrary.isbn_search_result(isbn, media_type)
-            if exact:
-                add_online_results(
-                    media_type,
-                    exact.get("results") or [],
-                    prepend=True,
-                )
+        if isbn:
+            # The Open Library ISBN endpoint knows the exact Spanish edition even
+            # when the user's default manga/comic provider only knows the series.
+            for media_type in (MediaTypes.MANGA.value, MediaTypes.COMIC.value):
+                if media_type not in enabled:
+                    continue
+                if metadata_resolution.metadata_default_source(user, media_type) == Sources.OPENLIBRARY.value:
+                    continue
+                exact = openlibrary.isbn_search_result(isbn, media_type)
+                if exact:
+                    add_online_results(
+                        media_type,
+                        exact.get("results") or [],
+                        prepend=True,
+                    )
     elif barcode and barcode.get("kind") == "issn":
         try:
             data = tebeosfera.search(query, 1, MediaTypes.COMIC_ISSUE.value)
@@ -798,6 +851,20 @@ def _search_context(request):
     }
 
 
+def _result_collection_sort_key(result):
+    """Group provider results from the same editorial line sequentially."""
+    info = _result_collection_info(result)
+    if not info:
+        return (1, "", 0.0, _plain_title(result.get("item")))
+    number = info.get("number") or ""
+    return (
+        0,
+        identifiers.normalize_collection_title(info.get("title") or ""),
+        float(identifiers.issue_sort_order(number)),
+        number,
+    )
+
+
 def _provider_result_sets(request, media_type, query, sources, page):
     """Search every listed provider and return the ones that have results.
 
@@ -853,6 +920,10 @@ def _provider_result_sets(request, media_type, query, sources, page):
         )
         for result in data["results"]:
             result["matched_title"] = _matched_title(result.get("item"), query, request.user)
+        if any(_result_collection_info(result) for result in data["results"]):
+            data["results"].sort(
+                key=lambda result: _result_collection_sort_key(result),
+            )
         sets.append(
             {
                 "source": source,
@@ -1224,6 +1295,83 @@ def _add_action_glyphs(model):
     return model
 
 
+def _result_collection_info(result):
+    """Return collection metadata carried by a provider result or local card."""
+    if not isinstance(result, dict):
+        return None
+    local = result.get("editorial_collection")
+    if isinstance(local, dict):
+        return local
+    item = result.get("item")
+    if isinstance(item, dict):
+        details = item.get("details") if isinstance(item.get("details"), dict) else {}
+        name = (
+            item.get("collection_name")
+            or details.get("collection_name")
+            or details.get("volume_name")
+            or ""
+        )
+        number = (
+            item.get("collection_number")
+            or details.get("collection_number")
+            or details.get("issue_number")
+            or ""
+        )
+        publisher = item.get("publisher") or details.get("publisher") or ""
+        year = item.get("year") or details.get("year") or ""
+        legal_deposit = item.get("legal_deposit") or details.get("legal_deposit") or ""
+        if name or publisher or legal_deposit:
+            return {
+                "title": str(name),
+                "number": str(number),
+                "publisher": str(publisher),
+                "year": year,
+                "legal_deposit": str(legal_deposit),
+                "is_provider": True,
+            }
+    item_attr = result.get("item")
+    collection = getattr(item_attr, "editorial_collection", None) if item_attr is not None else None
+    if collection is not None:
+        return {
+            "title": collection.title,
+            "publisher": collection.publisher,
+            "issue_count": collection.issues.count(),
+            "is_provider": False,
+        }
+    return None
+
+
+def _decorate_card_with_collection(model, info):
+    """Add a visible collection line to a search card model."""
+    if not info or not isinstance(model, dict):
+        return model
+    parts = []
+    title = info.get("title") or ""
+    number = info.get("number") or ""
+    if title:
+        parts.append({"text": f"{title}{f' #{number}' if number else ''}"})
+    if info.get("publisher"):
+        parts.append({"text": str(info["publisher"]), "muted": True})
+    if info.get("year"):
+        parts.append({"text": str(info["year"]), "muted": True})
+    if info.get("issue_count") is not None or info.get("owned_count") is not None:
+        count = info.get("issue_count")
+        owned = info.get("owned_count")
+        if count is not None:
+            parts.append({
+                "text": f"{owned or 0}/{count} on shelf" if owned is not None else f"{count} issues",
+                "muted": True,
+            })
+    if info.get("legal_deposit"):
+        parts.append({"text": f"DL {info['legal_deposit']}", "muted": True})
+    if not parts:
+        return model
+    lines = list(model.get("lines") or [])
+    lines.insert(0, {"join": "plain", "parts": parts, "clamp": True})
+    model["lines"] = lines
+    return model
+
+
 def _search_card(result, *, user, request, layout):
     """Return one result as the shared card model, list row or poster."""
     from app.card_surfaces import card_context
@@ -1252,6 +1400,7 @@ def _search_card(result, *, user, request, layout):
             },
         )
         model = card["react_props"]["model"]
+    model = _decorate_card_with_collection(model, _result_collection_info(result))
     return _add_action_glyphs(model)
 
 

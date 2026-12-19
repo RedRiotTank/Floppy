@@ -47,6 +47,7 @@ from app.models.discovery import (
     PersonTag,
     Tag,
 )
+from app.models.editorial_collection import EditorialCollection, EditorialCollectionIssue
 from app.models.episode_evidence import EpisodeEvidence, EpisodeEvidenceManifest
 from app.models.episode_order import EpisodeOrder, EpisodeOrderChange
 from app.models.episode_runtimes import (
@@ -170,6 +171,8 @@ __all__ = [
     "DiscoverFeedbackType",
     "DiscoverRowCache",
     "DiscoverTasteProfile",
+    "EditorialCollection",
+    "EditorialCollectionIssue",
     "Episode",
     "EpisodeEvidence",
     "EpisodeEvidenceManifest",

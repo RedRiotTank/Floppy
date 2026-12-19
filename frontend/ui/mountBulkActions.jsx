@@ -263,6 +263,82 @@ function TagDialog({ request, close, palette }) {
     onClose={close} />;
 }
 
+function EditorialCollectionDialog({ request, close, palette }) {
+  const [form, setForm] = useState({
+    collection_id: '',
+    collection_title: '',
+    publisher: '',
+    start_year: '',
+    start_number: '',
+    step: '1',
+    numbers: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = event => setForm(prev => ({ ...prev, [event.target.name]: event.target.value }));
+  const options = [
+    { value: '', label: 'Create new collection' },
+    ...(request.collections || []).map(collection => ({
+      value: String(collection.id),
+      label: collection.label || collection.title || `Collection ${collection.id}`,
+    })),
+  ];
+
+  async function apply() {
+    if (busy) return;
+    if (!form.collection_id && !form.collection_title.trim()) {
+      setError('Choose an existing collection or enter a new title.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const body = new URLSearchParams();
+      body.set('item_ids', request.itemIds.join(','));
+      Object.entries(form).forEach(([key, value]) => {
+        if (value !== '') body.set(key, value);
+      });
+      const data = await post(request.url, request.csrfToken, body);
+      notify(data.message || 'Collection updated.');
+      close();
+      window.dispatchEvent(new CustomEvent('bulk-actions-done'));
+    } catch (failure) {
+      setError(failure.message || 'The selected items could not be assigned.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog open title="Assign to editorial collection" closeLabel="Close" onClose={busy ? undefined : close} palette={palette}>
+    <BulkNote>Attach {plural(request.itemIds.length, 'selected item')} to one editorial line or edition. Numbers can be sequential from the start number or supplied one per line/comma.</BulkNote>
+    <SelectField id="bulk-editorial-collection" name="collection_id" label="Collection" value={form.collection_id}
+      options={options} onChange={set} palette={palette} disabled={busy} />
+    {!form.collection_id && <>
+      <TextField id="bulk-editorial-title" name="collection_title" label="New collection title" value={form.collection_title}
+        onChange={set} palette={palette} disabled={busy} maxLength={500} />
+      <BulkFieldRow>
+        <TextField id="bulk-editorial-publisher" name="publisher" label="Publisher" value={form.publisher}
+          onChange={set} palette={palette} disabled={busy} maxLength={255} />
+        <TextField id="bulk-editorial-year" name="start_year" label="Start year" type="number" value={form.start_year}
+          onChange={set} palette={palette} disabled={busy} />
+      </BulkFieldRow>
+    </>}
+    <BulkFieldRow>
+      <TextField id="bulk-editorial-start" name="start_number" label="Start number" value={form.start_number}
+        onChange={set} palette={palette} disabled={busy} placeholder="Next available" />
+      <TextField id="bulk-editorial-step" name="step" label="Step" type="number" value={form.step}
+        onChange={set} palette={palette} disabled={busy} />
+    </BulkFieldRow>
+    <TextField id="bulk-editorial-numbers" name="numbers" label="Explicit numbers (optional, comma separated)"
+      value={form.numbers} onChange={set} palette={palette} disabled={busy} placeholder="8, 9, 12" />
+    {error ? <BulkJobMessage tone="danger" palette={palette}>{error}</BulkJobMessage> : null}
+    <BulkActionRow>
+      <Button type="button" onClick={apply} disabled={busy}>{busy ? 'Assigning…' : 'Assign collection'}</Button>
+      <Button type="button" secondary onClick={close} disabled={busy}>Cancel</Button>
+    </BulkActionRow>
+  </Dialog>;
+}
+
 function DeleteDialog({ request, close, palette }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -348,6 +424,8 @@ function Adapter({ config }) {
     {request?.kind === 'status' && <StatusDialog request={request} palette={palette} close={() => setRequest(null)}
       start={() => runStatus(config, newJob({ kind: 'status', phase: 'working', status: request.status, statusLabel: request.statusLabel }))} />}
     {request?.kind === 'tag' && <TagDialog request={request} palette={palette}
+      close={() => setRequest(null)} />}
+    {request?.kind === 'editorial_collection' && <EditorialCollectionDialog request={request} palette={palette}
       close={() => setRequest(null)} />}
     {request?.kind === 'plays' && <PlaysDialog request={request} close={() => setRequest(null)} palette={palette}
       start={form => startPlays(config, newJob({ kind: 'plays', phase: 'starting', form }), true)} />}

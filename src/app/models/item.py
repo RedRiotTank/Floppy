@@ -325,6 +325,12 @@ class Item(CalendarTriggerMixin, models.Model):
         max_length=255, blank=True, default="", help_text="Publisher name"
     )
     isbn = models.JSONField(default=list, blank=True, help_text="Array of ISBN numbers")
+    legal_deposit = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="Normalized Spanish Depósito Legal identifier",
+    )
     source_material = models.CharField(
         max_length=100, blank=True, default="", help_text="Source material (Anime)"
     )
@@ -693,6 +699,10 @@ class Item(CalendarTriggerMixin, models.Model):
             models.Index(
                 fields=["media_id", "media_type", "source"],
                 name="app_item_media_lookup_idx",
+            ),
+            models.Index(
+                fields=["legal_deposit"],
+                name="app_item_legal_deposit_idx",
             ),
             # Library, search and released-episode queries filter by
             # media_type first. Without a media_type-leading index they scan

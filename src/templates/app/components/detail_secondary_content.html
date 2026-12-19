@@ -316,6 +316,66 @@
         </div>
       {% endif %}
 
+      {# Editorial collection line / edition #}
+      {% if not public_view and editorial_collection_panel %}
+        {% with panel=editorial_collection_panel %}
+        <div {% detail_section_attrs user detail_family "sidebar" "editorial_collection" %}>
+          <div class="flex items-center justify-between mb-4 mt-6">
+            <h2 class="text-xl font-bold">{% translate "Editorial collection" %}</h2>
+            <a href="{% url 'editorial_collections' %}"
+               class="text-xs text-[var(--color-link)] hover:underline">{% translate "All" %}</a>
+          </div>
+          {% if panel.parent_collection %}
+            <div class="rounded-lg bg-[var(--color-surface)] p-4 text-sm">
+              <p class="font-semibold text-[var(--color-text)]">{{ panel.parent_collection.title }}</p>
+              {% if panel.parent_collection.publisher %}<p class="mt-1 text-xs text-[var(--color-text-muted)]">{{ panel.parent_collection.publisher }}</p>{% endif %}
+              {% if panel.parent_href %}
+                <a href="{{ panel.parent_href }}" class="mt-3 inline-flex text-xs font-medium text-[var(--color-link)] hover:underline">{% translate "Open editorial collection" %}</a>
+              {% endif %}
+            </div>
+          {% else %}
+            {% if panel.current_issue %}
+              <div class="mb-3 rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3 text-sm">
+                <p class="font-medium text-[var(--color-text)]">{{ panel.current_issue.collection.title }} #{{ panel.current_issue.number }}</p>
+                {% if panel.current_issue.legal_deposit %}<p class="mt-1 text-xs text-[var(--color-text-muted)]">DL {{ panel.current_issue.legal_deposit }}</p>{% endif %}
+                <form method="post" action="{% url 'editorial_collection_assign' %}" class="mt-2">
+                  {% csrf_token %}
+                  <input type="hidden" name="item_id" value="{{ panel.item_id }}">
+                  <input type="hidden" name="collection_id" value="{{ panel.current_issue.collection_id }}">
+                  <input type="hidden" name="action" value="unassign">
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="text-xs text-red-400 hover:underline">{% translate "Unlink from collection" %}</button>
+                </form>
+              </div>
+            {% endif %}
+            <form method="post" action="{% url 'editorial_collection_assign' %}" class="space-y-2 rounded-lg bg-[var(--color-surface)] p-4">
+              {% csrf_token %}
+              <input type="hidden" name="item_id" value="{{ panel.item_id }}">
+              <input type="hidden" name="action" value="assign">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <label for="editorial-collection-id-{{ panel.item_id }}" class="block text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{% translate "Collection" %}</label>
+              <select id="editorial-collection-id-{{ panel.item_id }}" name="collection_id" class="w-full rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+                <option value="">{% translate "Create new collection" %}</option>
+                {% for collection in panel.collections %}
+                  <option value="{{ collection.id }}" {% if panel.current_issue and panel.current_issue.collection_id == collection.id %}selected{% endif %}>{{ collection.title }}{% if collection.publisher %} · {{ collection.publisher }}{% endif %}</option>
+                {% endfor %}
+              </select>
+              <input type="text" name="collection_title" placeholder="{% translate 'New collection title' %}" maxlength="500" class="w-full rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+              <div class="grid grid-cols-2 gap-2">
+                <input type="text" name="publisher" placeholder="{% translate 'Publisher' %}" maxlength="255" class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+                <input type="number" name="start_year" placeholder="{% translate 'Year' %}" min="1000" max="2999" class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input type="text" name="number" value="{% if panel.current_issue %}{{ panel.current_issue.number }}{% endif %}" placeholder="{% translate 'Number' %}" maxlength="50" class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+                <input type="text" name="legal_deposit" value="{% if panel.current_issue %}{{ panel.current_issue.legal_deposit }}{% endif %}" placeholder="{% translate 'Legal Deposit' %}" maxlength="100" class="rounded-md border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] px-2 py-1.5 text-sm text-[var(--color-text)]">
+              </div>
+              <button type="submit" class="w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">{% translate "Save collection" %}</button>
+            </form>
+          {% endif %}
+        </div>
+        {% endwith %}
+      {% endif %}
+
       {# Collection #}
       {% if not public_view and media_type != MediaTypes.PODCAST.value %}
         <div {% detail_section_attrs user detail_family "sidebar" "collection" %}>

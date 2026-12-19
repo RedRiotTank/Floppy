@@ -19,6 +19,7 @@
     <input type="hidden" name="image" value="{{ episode.image }}">
     <input type="hidden" name="image_large" value="{{ episode.image_large|default:'' }}">
     <input type="hidden" name="cover_date" value="{{ episode.cover_date|default:'' }}">
+    {% if episode.collection_issue_id %}<input type="hidden" name="collection_issue_id" value="{{ episode.collection_issue_id }}">{% endif %}
     <input type="hidden" name="physical_owned" value="0">
     <label class="flex cursor-pointer items-center justify-between gap-2">
       <span class="text-xs font-medium text-[var(--color-text-secondary)]">{% translate "On shelf" %}</span>

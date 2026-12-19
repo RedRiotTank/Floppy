@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from django.conf import settings
 from django.core.cache import cache
 
-from app import helpers
+from app import helpers, identifiers
 from app.models import MediaTypes, Sources
 from app.providers import services
 
@@ -46,9 +46,11 @@ _ROMAN_MONTHS = {
     "XII": "12",
 }
 _PUBLISHER_SLUGS = (
+    ("forum", "Forum"),
+    ("deagostini", "Planeta-DeAgostini"),
     ("panini", "Panini Comics"),
     ("norma", "Norma Editorial"),
-    ("planeta", "Planeta Cómic"),
+    ("planeta", "Planeta Cómics"),
     ("ecc", "ECC Ediciones"),
     ("glenat", "Glénat"),
     ("ivrea", "Editorial Ivrea"),
@@ -219,11 +221,18 @@ def _parse_issue_page(html, media_id):
 
     issue_number = None
     volume_name = ""
+    collection_total = None
     for value in dato_texts:
-        match = re.search(r"N[ºo]\s*([^\s(]+).*?\bde\s+(.+?)(?:\s*\[|$)", value)
+        match = re.search(
+            r"N[ºo]\s*([^\s(]+).*?\bde\s+(.+?)(?:\s*\[|$)",
+            value,
+        )
         if match:
             issue_number = match.group(1).strip()
             volume_name = match.group(2).strip(" ,.-")
+            total_match = re.search(r"\[de\s*(\d+)\]", value)
+            if total_match:
+                collection_total = int(total_match.group(1))
             break
     if issue_number is None:
         trailing = re.search(r"(\d+)\s*$", title)
@@ -235,6 +244,7 @@ def _parse_issue_page(html, media_id):
     cover_date = _parse_date(joined_datos)
     barcode_match = re.search(r"(?:ISBN|ISSN)\s*:\s*([0-9Xx-]+)", page_text)
     barcode = _digits(barcode_match.group(1)) if barcode_match else ""
+    legal_deposit = identifiers.extract_legal_deposit(page_text)
 
     format_match = re.search(r"Formato:\s*(.*?)\s+Tamaño:", page_text)
     format_value = format_match.group(1).strip() if format_match else ""
@@ -269,20 +279,30 @@ def _parse_issue_page(html, media_id):
 
     publisher = _publisher_from_slug(media_id)
     publisher_match = re.search(
-        r"\b(Panini\w*|Norma\w*|Planeta\w*|ECC\w*|Glénat|Glenat|Ivrea|MangaLine|MilkyWay)\b",
+        r"\b(Panini\w*|Norma\w*|Planeta(?:[- ]?DeAgostini)?\w*|Forum|ECC\w*|"
+        r"Glénat|Glenat|Ivrea|MangaLine|MilkyWay|DeAgostini)\b",
         page_text,
         re.IGNORECASE,
     )
-    if publisher_match and not publisher:
-        publisher = _clean_text(publisher_match.group(1))
+    if publisher_match:
+        publisher = identifiers.canonical_publisher(
+            publisher or _clean_text(publisher_match.group(1)),
+        )
+    elif publisher:
+        publisher = identifiers.canonical_publisher(publisher)
 
     details = {
         "issue_number": str(issue_number or ""),
         "volume_name": volume_name,
+        "collection_name": volume_name,
+        "collection_number": str(issue_number or ""),
+        "collection_total": collection_total,
         "cover_date": cover_date,
+        "year": cover_date[:4] if cover_date else "",
         "format": format_value,
         "number_of_pages": pages,
         "publisher": publisher,
+        "legal_deposit": legal_deposit,
         "isbn": [barcode] if barcode else [],
         "author": authors or None,
     }
@@ -368,14 +388,63 @@ def _public_issue_metadata(metadata):
     return {key: value for key, value in metadata.items() if not key.startswith("_")}
 
 
+def _parse_title_hints(title, media_id=""):
+    """Best-effort collection hints from a Tebeosfera search result title."""
+    text = _clean_text(title)
+    hints = {
+        "collection_name": "",
+        "collection_number": "",
+        "publisher": _publisher_from_slug(media_id),
+        "year": None,
+        "legal_deposit": "",
+        "collection_total": None,
+    }
+    legal = identifiers.extract_legal_deposit(text)
+    if legal:
+        hints["legal_deposit"] = legal
+    line_match = re.search(
+        r"N[ºo]\s*([^\s(]+).*?\bde\s+(.+?)(?:\s*\[de\s*(\d+)\])?$",
+        text,
+        re.IGNORECASE,
+    )
+    if line_match:
+        hints["collection_number"] = identifiers.normalize_issue_number(
+            line_match.group(1),
+        )
+        hints["collection_name"] = line_match.group(2).strip(" ,.-")
+        if line_match.group(3):
+            hints["collection_total"] = int(line_match.group(3))
+        return hints
+    structured = re.match(
+        r"^(?P<name>.*?)\s*\((?P<year>\d{4}),\s*(?P<publisher>[^)]+)\)"
+        r"\s*(?P<number>\d+)?",
+        text,
+    )
+    if structured:
+        hints["collection_name"] = structured.group("name").strip()
+        hints["year"] = int(structured.group("year"))
+        hints["publisher"] = identifiers.canonical_publisher(
+            structured.group("publisher"),
+        )
+        if structured.group("number"):
+            hints["collection_number"] = identifiers.normalize_issue_number(
+                structured.group("number"),
+            )
+    return hints
+
+
 def _search_result_from_row(row, metadata=None):
     title = metadata.get("title") if metadata else row.get("title")
     image = metadata.get("image") if metadata else row.get("image")
+    details = (metadata or {}).get("details") or {}
+    hints = _parse_title_hints(title or row.get("title"), row.get("media_id"))
     year = None
-    if metadata:
-        cover_date = (metadata.get("details") or {}).get("cover_date") or ""
-        match = re.search(r"\b(\d{4})\b", str(cover_date))
+    if details.get("cover_date"):
+        match = re.search(r"\b(\d{4})\b", str(details.get("cover_date")))
         year = int(match.group(1)) if match else None
+    if year is None:
+        year = hints.get("year")
+    publisher = details.get("publisher") or hints.get("publisher") or ""
     return {
         "media_id": row["media_id"],
         "source": Sources.TEBEOSFERA.value,
@@ -383,6 +452,19 @@ def _search_result_from_row(row, metadata=None):
         "title": title or row["title"],
         "image": image or settings.IMG_NONE,
         "year": year,
+        "collection_name": details.get("collection_name")
+        or details.get("volume_name")
+        or hints.get("collection_name")
+        or "",
+        "collection_number": details.get("collection_number")
+        or hints.get("collection_number")
+        or "",
+        "collection_total": details.get("collection_total")
+        or hints.get("collection_total"),
+        "publisher": identifiers.canonical_publisher(publisher) if publisher else "",
+        "legal_deposit": details.get("legal_deposit")
+        or hints.get("legal_deposit")
+        or "",
     }
 
 
@@ -530,10 +612,20 @@ def comic(media_id, user=None):
             "",
         ),
     }
+    details = issue.get("details") or {}
     return {
         **issue,
         "media_type": MediaTypes.COMIC.value,
         "title": title or issue.get("title") or "",
+        "collection_name": details.get("collection_name")
+        or details.get("volume_name")
+        or title
+        or "",
+        "collection_number": str(
+            details.get("collection_number") or number or "",
+        ),
+        "collection_total": details.get("collection_total"),
+        "legal_deposit": details.get("legal_deposit") or "",
         "max_progress": None,
         "issues": [issue_row],
         "last_issue_id": media_id,

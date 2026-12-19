@@ -54,15 +54,19 @@ def build_bulk_action_data(
     tag_url: str,
     select_all_url: str = "",
     delete_url: str = "",
+    editorial_collection_url: str = "",
 ) -> dict:
     """Return JSON-serializable configuration for the bulk-action controller."""
     from lists.models import CustomList
 
-    return {
+    from app.models import EditorialCollection
+
+    result = {
         "statusUrl": status_url,
         "listUrl": list_url,
         "collectionUrl": collection_url,
         "tagUrl": tag_url,
+        "editorialCollectionUrl": editorial_collection_url,
         "selectAllUrl": select_all_url,
         # Only the library page passes a delete URL: deleting a tracker from a
         # manual list page would leave the row in the list, which reads as a
@@ -97,7 +101,20 @@ def build_bulk_action_data(
             .order_by("name")
             .values_list("id", "name")
         ],
+        "editorialCollections": [
+            {
+                "id": collection_id,
+                "label": (
+                    f"{title} · {publisher}" if publisher else title
+                ),
+            }
+            for collection_id, title, publisher in EditorialCollection.objects.order_by(
+                "normalized_title",
+                "id",
+            ).values_list("id", "title", "publisher")[:200]
+        ],
     }
+    return result
 
 
 def _media_model_for_item(item: Item):

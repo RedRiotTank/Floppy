@@ -9,6 +9,8 @@ from app.models import (
     DeletedMedia,
     Episode,
     ComicIssueOwnership,
+    EditorialCollection,
+    EditorialCollectionIssue,
     Item,
     ItemProviderLink,
     MangaVolume,
@@ -84,6 +86,24 @@ class ComicIssueOwnershipAdmin(admin.ModelAdmin):
     search_fields = ["title", "issue_media_id", "comic_item__title", "user__username"]
     list_display = ["__str__", "comic_item", "issue_number", "physical_owned"]
     list_filter = ["physical_owned"]
+
+
+@admin.register(EditorialCollection)
+class EditorialCollectionAdmin(admin.ModelAdmin):
+    """Admin for editorial collection parents."""
+
+    search_fields = ["title", "publisher", "source_id"]
+    list_display = ["title", "publisher", "start_year", "end_year", "source", "total_issues"]
+    list_filter = ["source", "media_type", "kind"]
+
+
+@admin.register(EditorialCollectionIssue)
+class EditorialCollectionIssueAdmin(admin.ModelAdmin):
+    """Admin for numbered deliveries inside editorial collections."""
+
+    search_fields = ["title", "number", "collection__title", "legal_deposit"]
+    list_display = ["collection", "number", "title", "legal_deposit", "item"]
+    list_filter = ["source"]
 
 
 @admin.register(MangaVolume)

@@ -61,6 +61,9 @@
       {% if episode.isbn %}
         <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">ISBN {{ episode.isbn }}</div>
       {% endif %}
+      {% if episode.legal_deposit %}
+        <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">DL {{ episode.legal_deposit }}</div>
+      {% endif %}
     {% endif %}
 
     <div class="mt-auto pt-3">

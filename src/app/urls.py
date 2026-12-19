@@ -5,6 +5,7 @@ from app import (
     comic_volume_views,
     converters,
     cover_views,
+    editorial_collection_views,
     episode_order_views,
     floppy_identity_views,
     game_group_views,
@@ -610,6 +611,27 @@ urlpatterns = [
         "podcast/show/delete/",
         views.podcast_show_delete,
         name="podcast_show_delete",
+    ),
+    # Editorial collection lines / editions
+    path(
+        "collections/editorial/",
+        editorial_collection_views.editorial_collections,
+        name="editorial_collections",
+    ),
+    path(
+        "collections/editorial/import/",
+        editorial_collection_views.editorial_collection_import,
+        name="editorial_collection_import",
+    ),
+    path(
+        "collections/editorial/assign/",
+        editorial_collection_views.editorial_collection_assign,
+        name="editorial_collection_assign",
+    ),
+    path(
+        "bulk/editorial-collection",
+        editorial_collection_views.bulk_editorial_collection_assign,
+        name="bulk_editorial_collection_assign",
     ),
     # Collection endpoints
     path("collection/", views.collection_list, name="collection_list"),

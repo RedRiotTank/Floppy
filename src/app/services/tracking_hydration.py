@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_date
 from app import (
     credits,  # noqa: A004  # app.credits module, not the site builtin
     helpers,
+    identifiers,
     metadata_utils,
     view_constants,
 )
@@ -398,6 +399,25 @@ def ensure_item_metadata(
         media_type,
         library_media_type=library_media_type or metadata.get("library_media_type"),
     )
+    legal_deposit = identifiers.normalize_legal_deposit(details.get("legal_deposit"))
+    collection_name = (
+        metadata.get("collection_name")
+        or details.get("collection_name")
+        or details.get("volume_name")
+        or ""
+    )
+    collection_number = (
+        metadata.get("collection_number")
+        or details.get("collection_number")
+        or details.get("issue_number")
+        or ""
+    )
+    collection_total = metadata.get("collection_total") or details.get(
+        "collection_total",
+    )
+    collection_year = metadata.get("year") or details.get("year") or details.get(
+        "start_date",
+    )
 
     item, created = Item.objects.get_or_create(
         media_id=media_id,
@@ -427,6 +447,8 @@ def ensure_item_metadata(
             "authors": authors,
             "publishers": publishers,
             "isbn": isbn,
+            "legal_deposit": legal_deposit,
+            "series_name": collection_name or None,
             "source_material": source_material,
             "creators": creators,
             "runtime": runtime,
@@ -508,6 +530,20 @@ def ensure_item_metadata(
     if not item.isbn and isbn:
         item.isbn = isbn
         update_fields.append("isbn")
+    if legal_deposit and item.legal_deposit != legal_deposit:
+        item.legal_deposit = legal_deposit
+        update_fields.append("legal_deposit")
+    if collection_name and not item.series_name:
+        item.series_name = collection_name
+        update_fields.append("series_name")
+    if collection_number and item.series_position is None:
+        try:
+            item.series_position = float(
+                str(collection_number).replace(",", ".").split("-", 1)[0],
+            )
+            update_fields.append("series_position")
+        except (TypeError, ValueError):
+            pass
     if not item.source_material and source_material:
         item.source_material = source_material
         update_fields.append("source_material")
@@ -538,6 +574,60 @@ def ensure_item_metadata(
         update_fields.append("localized_title")
     if update_fields:
         item.save(update_fields=list(dict.fromkeys(update_fields)))
+
+    if (
+        tracking_media_type in (
+            MediaTypes.COMIC.value,
+            MediaTypes.BOOK.value,
+            MediaTypes.COMIC_ISSUE.value,
+        )
+        and source
+        in {
+            Sources.TEBEOSFERA.value,
+            Sources.OPENLIBRARY.value,
+        }
+        and collection_name
+        and collection_number
+    ):
+        try:
+            from app.services import editorial_collections
+
+            collection = editorial_collections.find_or_create_collection(
+                title=collection_name,
+                publisher=publishers or details.get("publisher") or "",
+                start_year=collection_year,
+                total_issues=collection_total,
+                media_type=(
+                    tracking_media_type
+                    if tracking_media_type
+                    in (MediaTypes.COMIC.value, MediaTypes.BOOK.value)
+                    else MediaTypes.COMIC.value
+                ),
+                source=source,
+                created_by=(
+                    user
+                    if user is not None
+                    and getattr(user, "is_authenticated", False)
+                    else None
+                ),
+            )
+            editorial_collections.assign_item_to_collection(
+                item,
+                collection,
+                collection_number,
+                legal_deposit=legal_deposit,
+                isbn=isbn,
+                image=metadata.get("image") or "",
+                published_at=release_datetime,
+                source=source,
+                source_url=metadata.get("source_url") or "",
+            )
+        except Exception:
+            logger.warning(
+                "Skipping editorial collection auto-link for item=%s",
+                item.pk,
+                exc_info=True,
+            )
 
     # A live fetch just happened: make sure the detail view's stored-metadata
     # shortcut (media_details_views.can_skip_live_fetch) doesn't serve the

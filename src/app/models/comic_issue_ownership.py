@@ -15,6 +15,13 @@ class ComicIssueOwnership(models.Model):
         on_delete=models.CASCADE,
         related_name="comic_issue_ownerships",
     )
+    collection_issue = models.ForeignKey(
+        "app.EditorialCollectionIssue",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="ownerships",
+    )
     issue_media_id = models.CharField(max_length=100)
     issue_number = models.CharField(max_length=50, blank=True, default="")
     title = models.CharField(max_length=500, blank=True, default="")
@@ -31,6 +38,11 @@ class ComicIssueOwnership(models.Model):
             models.UniqueConstraint(
                 fields=["user", "comic_item", "issue_media_id"],
                 name="app_comicissueownership_unique_issue",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "collection_issue"],
+                condition=models.Q(collection_issue__isnull=False),
+                name="app_comicissueownership_unique_collection_issue",
             ),
         ]
 

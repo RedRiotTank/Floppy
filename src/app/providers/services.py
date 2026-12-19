@@ -22,7 +22,7 @@ from requests.adapters import HTTPAdapter
 from requests_ratelimiter import LimiterAdapter, LimiterSession
 from urllib3.util.retry import Retry
 
-from app import config, helpers, request_timing
+from app import config, helpers, identifiers, request_timing
 from app.helpers import seconds_to_hm
 from app.log_safety import exception_summary, mapping_keys
 from app.models import Item, MediaTypes, Sources, Video
@@ -1517,6 +1517,7 @@ def _resolve_search_source(media_type, source=None, user=None):
 
 def _metadata_to_search_result(metadata):
     """Convert a full metadata dict to a minimal search-result entry."""
+    details = metadata.get("details") or {}
     return {
         "media_id": str(metadata.get("media_id", "")),
         "source": metadata.get("source"),
@@ -1525,6 +1526,19 @@ def _metadata_to_search_result(metadata):
         "original_title": metadata.get("original_title"),
         "localized_title": metadata.get("localized_title"),
         "image": metadata.get("image", settings.IMG_NONE),
+        "year": metadata.get("year") or details.get("year"),
+        "publisher": details.get("publisher") or metadata.get("publisher") or "",
+        "collection_name": metadata.get("collection_name")
+        or details.get("collection_name")
+        or details.get("volume_name")
+        or "",
+        "collection_number": metadata.get("collection_number")
+        or details.get("collection_number")
+        or details.get("issue_number")
+        or "",
+        "legal_deposit": metadata.get("legal_deposit")
+        or details.get("legal_deposit")
+        or "",
     }
 
 
@@ -1552,7 +1566,7 @@ _ISSN_BARCODE_PREFIX = "977"
 
 
 def _normalize_barcode_candidate(value):
-    """Return the recognized ISBN or ISSN+issue barcode shape for a query."""
+    """Return the recognized ISBN, ISSN+issue or Depósito Legal shape."""
     isbn = _normalize_isbn_candidate(value)
     if isbn:
         return {"kind": "isbn", "isbn": isbn}
@@ -1564,6 +1578,9 @@ def _normalize_barcode_candidate(value):
         addon = digits[13:]
         issue = int(addon) if addon.isdigit() else None
         return {"kind": "issn", "ean": ean, "addon": addon, "issue": issue}
+    legal_deposit = identifiers.normalize_legal_deposit(value)
+    if legal_deposit and re.search(r"[A-Z]", str(value or "").upper()):
+        return {"kind": "legal_deposit", "legal_deposit": legal_deposit}
     return None
 
 
@@ -1681,7 +1698,7 @@ def _isbn_series_title(isbn):
 
 def _resolve_hardcover_isbn_search(query, page, user=None):
     """Resolve ISBN queries against Hardcover using Open Library metadata."""
-    from app import helpers
+    from app import helpers, identifiers
 
     isbn = _normalize_isbn_candidate(query)
     if not isbn:
@@ -1952,6 +1969,16 @@ def search(
     if media_type in _SERIES_BARCODE_TYPES:
         isbn = _normalize_isbn_candidate(query)
         query = (isbn and _isbn_series_title(isbn)) or query
+
+    parsed_query = identifiers.parse_search_query(query)
+    if parsed_query.has_filters and (
+        parsed_query.free_text
+        or parsed_query.publisher
+        or parsed_query.collection
+        or parsed_query.year
+        or parsed_query.number
+    ):
+        query = parsed_query.effective_query or query
 
     # Attempt direct ID lookup on page 1 only. The result is merged with the
     # normal text-search results below rather than returned immediately, so a

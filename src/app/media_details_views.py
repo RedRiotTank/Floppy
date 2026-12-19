@@ -74,6 +74,7 @@ from app.models import (
     ComicIssue,
     ComicIssueOwnership,
     CreditRoleType,
+    EditorialCollection,
     HardcoverEditionPreference,
     Item,
     MangaVolume,
@@ -82,7 +83,11 @@ from app.models import (
 )
 from app.models.episode_runtimes import build_season_runtime_index
 from app.providers import rottentomatoes, services, tmdb
-from app.services import metadata_resolution, opencritic_scores
+from app.services import (
+    editorial_collections,
+    metadata_resolution,
+    opencritic_scores,
+)
 from app.services.metadata_fallback import stored_metadata_fallback
 from app.services.metadata_fields import (
     apply_carousel_fields,
@@ -1060,6 +1065,32 @@ def media_details(
     detail_item = addressed_item or Item.objects.filter(**detail_item_lookup).first()
     if addressed_item is not None:
         detail_item_lookup["pk"] = addressed_item.pk
+    editorial_collection = None
+    if detail_item is not None and media_type in (
+        MediaTypes.COMIC.value,
+        MediaTypes.BOOK.value,
+    ):
+        editorial_collection = (
+            EditorialCollection.objects.filter(item=detail_item)
+            .select_related("item")
+            .first()
+        )
+
+    editorial_collection_panel = None
+    if (
+        not public_view
+        and request.user.is_authenticated
+        and media_type in (
+            MediaTypes.COMIC.value,
+            MediaTypes.BOOK.value,
+            MediaTypes.COMIC_ISSUE.value,
+        )
+        and detail_item is not None
+    ):
+        editorial_collection_panel = editorial_collections.panel_context(
+            request.user,
+            detail_item,
+        )
 
     hardcover_edition_id = None
     if source == Sources.HARDCOVER.value and media_type == MediaTypes.BOOK.value:
@@ -1139,6 +1170,11 @@ def media_details(
 
     if isinstance(media_metadata, dict):
         media_metadata.update(Item.title_fields_from_metadata(media_metadata))
+
+    if editorial_collection is not None:
+        media_metadata = editorial_collections.collection_media_metadata(
+            editorial_collection,
+        )
 
     if media_type == MediaTypes.COMIC.value and isinstance(media_metadata, dict):
         raw_issues = media_metadata.pop("issues", None)
@@ -2554,6 +2590,8 @@ def media_details(
         "detail_return_url": detail_return_url,
         **manga_volume_context,
         **physical_ownership_context,
+        "editorial_collection_panel": editorial_collection_panel,
+        "editorial_collection": editorial_collection,
         "detail_secondary_fragment_url": detail_secondary_fragment_url,
         "defer_detail_secondary": defer_detail_secondary,
         "detail_secondary_skeleton_desktop": detail_skeleton_heights["desktop"],

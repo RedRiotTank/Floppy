@@ -9,6 +9,7 @@ from app.models import (
     Comic,
     ComicIssue,
     ComicIssueOwnership,
+    EditorialCollectionIssue,
     Item,
     MediaTypes,
     Sources,
@@ -42,17 +43,42 @@ def toggle_comic_issue_ownership(request):
         "on",
         "yes",
     }
-    ComicIssueOwnership.objects.update_or_create(
-        user=request.user,
-        comic_item=comic_item,
-        issue_media_id=issue_media_id,
-        defaults={
-            "issue_number": request.POST.get("issue_number", "").strip()[:50],
-            "title": request.POST.get("title", "").strip()[:500],
-            "image": request.POST.get("image", "").strip()[:500],
-            "physical_owned": physical_owned,
-        },
-    )
+    collection_issue = None
+    collection_issue_id = (request.POST.get("collection_issue_id") or "").strip()
+    if collection_issue_id.isdigit():
+        collection_issue = (
+            EditorialCollectionIssue.objects.select_related("collection__item")
+            .filter(pk=int(collection_issue_id))
+            .first()
+        )
+    if collection_issue is not None and collection_issue.collection.item_id:
+        comic_item = collection_issue.collection.item
+    ownership_values = {
+        "comic_item": comic_item,
+        "issue_media_id": issue_media_id,
+        "issue_number": request.POST.get("issue_number", "").strip()[:50],
+        "title": request.POST.get("title", "").strip()[:500],
+        "image": request.POST.get("image", "").strip()[:500],
+        "physical_owned": physical_owned,
+    }
+    if collection_issue is not None:
+        ComicIssueOwnership.objects.update_or_create(
+            user=request.user,
+            collection_issue=collection_issue,
+            defaults=ownership_values,
+        )
+    else:
+        ComicIssueOwnership.objects.update_or_create(
+            user=request.user,
+            comic_item=comic_item,
+            issue_media_id=issue_media_id,
+            defaults={
+                "issue_number": ownership_values["issue_number"],
+                "title": ownership_values["title"],
+                "image": ownership_values["image"],
+                "physical_owned": physical_owned,
+            },
+        )
     issue_item = Item.objects.filter(
         media_id=issue_media_id,
         source=source,
@@ -70,7 +96,9 @@ def toggle_comic_issue_ownership(request):
     ).first()
     total_raw = request.POST.get("total_count", "").strip()
     total_count = int(total_raw) if total_raw.isdigit() else 0
-    if comic_instance is not None and comic_instance.physical_total_count:
+    if collection_issue is not None:
+        total_count = collection_issue.collection.issues.count()
+    elif comic_instance is not None and comic_instance.physical_total_count:
         total_count = comic_instance.physical_total_count
     owned_count = ComicIssueOwnership.objects.filter(
         user=request.user,
@@ -101,6 +129,8 @@ def toggle_comic_issue_ownership(request):
         "image": image,
         "image_large": request.POST.get("image_large", "").strip() or image,
         "physical_owned": physical_owned,
+        "collection_issue_id": collection_issue_id,
+        "legal_deposit": (collection_issue.legal_deposit if collection_issue else ""),
     }
     media = {
         "media_id": comic_media_id,

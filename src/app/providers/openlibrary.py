@@ -243,6 +243,18 @@ def _year_from_publish_date(value):
     return int(match.group(1)) if match else None
 
 
+def _edition_series(record):
+    """Return the first series name listed on an Open Library edition."""
+    series = record.get("series") or []
+    if isinstance(series, str):
+        series = [series]
+    for entry in series:
+        text = str(entry or "").strip()
+        if text:
+            return text
+    return ""
+
+
 def _edition_search_result(record, media_type, isbn=None):
     media_id = extract_openlibrary_id(record.get("key"))
     if not media_id:
@@ -250,6 +262,11 @@ def _edition_search_result(record, media_type, isbn=None):
     title = _edition_title(record)
     if not title:
         return None
+    publishers = record.get("publisher") or []
+    if isinstance(publishers, str):
+        publishers = [publishers]
+    series = _edition_series(record)
+    number = _volume_number_from_title(title)
     return {
         "media_id": media_id,
         "source": Sources.OPENLIBRARY.value,
@@ -257,6 +274,10 @@ def _edition_search_result(record, media_type, isbn=None):
         "title": title,
         "image": _cover_for_isbn_record(record, isbn),
         "year": _year_from_publish_date(record.get("publish_date")),
+        "publisher": str(publishers[0]) if publishers else "",
+        "collection_name": series,
+        "collection_number": str(number) if number else "",
+        "isbn": isbn or "",
     }
 
 
@@ -449,6 +470,19 @@ def collection_metadata(media_id, media_type):
     metadata["details"] = details
     title = metadata.get("title") or ""
     number = _volume_number_from_title(title) or 1
+    series_name = ""
+    raw_series = details.get("series") or []
+    if isinstance(raw_series, str):
+        raw_series = [raw_series]
+    for entry in raw_series:
+        text = str(entry or "").strip()
+        if text:
+            series_name = text
+            break
+    if series_name:
+        metadata["collection_name"] = series_name
+        metadata["collection_number"] = str(number) if number > 1 else ""
+    details["collection_name"] = series_name
     isbn = _primary_isbn(isbns)
     edition = {
         "id": f"ol-{media_id}",
