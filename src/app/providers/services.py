@@ -44,6 +44,7 @@ from app.providers import (
     pocketcasts,
     podcast_links,
     podcastindex,
+    tebeosfera,
     tmdb,
     tvdb,
     vndb,
@@ -1363,7 +1364,9 @@ def get_media_metadata(
             else tvdb_series_metadata(MediaTypes.ANIME.value)
         ),
         MediaTypes.MANGA.value: lambda: (
-            mangaupdates.manga(media_id)
+            openlibrary.collection_metadata(media_id, MediaTypes.MANGA.value)
+            if source == Sources.OPENLIBRARY.value
+            else mangaupdates.manga(media_id)
             if source == Sources.MANGAUPDATES.value
             else mangabaka.manga(media_id)
             if source == Sources.MANGABAKA.value
@@ -1419,12 +1422,20 @@ def get_media_metadata(
             else openlibrary.book(media_id)
         ),
         MediaTypes.COMIC.value: lambda: (
-            gcd.comic(media_id, user=user)
+            tebeosfera.comic(media_id, user=user)
+            if source == Sources.TEBEOSFERA.value
+            else openlibrary.collection_metadata(media_id, MediaTypes.COMIC.value)
+            if source == Sources.OPENLIBRARY.value
+            else gcd.comic(media_id, user=user)
             if source == Sources.GCD.value
             else comicvine.comic(media_id, user=user)
         ),
         MediaTypes.COMIC_ISSUE.value: lambda: (
-            gcd.comic_issue(media_id, user=user)
+            tebeosfera.comic_issue(media_id, user=user)
+            if source == Sources.TEBEOSFERA.value
+            else openlibrary.collection_metadata(media_id, MediaTypes.COMIC_ISSUE.value)
+            if source == Sources.OPENLIBRARY.value
+            else gcd.comic_issue(media_id, user=user)
             if source == Sources.GCD.value
             else comicvine.comic_issue(media_id, user=user)
         ),
@@ -1537,6 +1548,25 @@ def _normalize_isbn_candidate(value):
     return None
 
 
+_ISSN_BARCODE_PREFIX = "977"
+
+
+def _normalize_barcode_candidate(value):
+    """Return the recognized ISBN or ISSN+issue barcode shape for a query."""
+    isbn = _normalize_isbn_candidate(value)
+    if isbn:
+        return {"kind": "isbn", "isbn": isbn}
+    digits = re.sub(r"\D", "", str(value or ""))
+    if digits.startswith(_ISSN_BARCODE_PREFIX) and len(digits) in {13, 18}:
+        ean = digits[:13]
+        if len(digits) == 13:
+            return {"kind": "issn", "ean": ean, "addon": "", "issue": None}
+        addon = digits[13:]
+        issue = int(addon) if addon.isdigit() else None
+        return {"kind": "issn", "ean": ean, "addon": addon, "issue": issue}
+    return None
+
+
 def _normalize_name(value):
     normalized = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())
     return re.sub(r"\s+", " ", normalized).strip()
@@ -1616,6 +1646,22 @@ _SERIES_BARCODE_TYPES = frozenset(
 
 def _isbn_series_title(isbn):
     """Return the series title a volume's ISBN belongs to, or an empty string."""
+    edition = openlibrary.lookup_isbn_edition(isbn)
+    title = ""
+    if edition:
+        series = edition.get("series") or []
+        if isinstance(series, str):
+            series = [series]
+        if series:
+            title = str(series[0] or "").strip()
+        if not title:
+            title = openlibrary._edition_title(edition)
+    if title:
+        title = _VOLUME_SUFFIX_RE.sub("", title).strip(" ,:-")
+        title = re.sub(r",\s*\d+$", "", title).strip()
+        if title:
+            return title
+
     lookups = [lambda: openlibrary.search(isbn, 1)]
     if googlebooks.enabled():
         lookups.append(lambda: googlebooks.search(f"isbn:{isbn}", 1))
@@ -1881,6 +1927,28 @@ def search(
 
     source = _resolve_search_source(media_type, source, user)
 
+    if (
+        page == 1
+        and media_type == MediaTypes.BOOK.value
+        and source in {Sources.HARDCOVER.value, Sources.OPENLIBRARY.value}
+    ):
+        isbn = _normalize_isbn_candidate(query)
+        if isbn:
+            exact = openlibrary.isbn_search_result(isbn, MediaTypes.BOOK.value)
+            if exact is not None:
+                return exact
+
+    if (
+        page == 1
+        and source == Sources.OPENLIBRARY.value
+        and media_type in _SERIES_BARCODE_TYPES
+    ):
+        isbn = _normalize_isbn_candidate(query)
+        if isbn:
+            exact = openlibrary.isbn_search_result(isbn, media_type)
+            if exact is not None:
+                return exact
+
     if media_type in _SERIES_BARCODE_TYPES:
         isbn = _normalize_isbn_candidate(query)
         query = (isbn and _isbn_series_title(isbn)) or query
@@ -1902,7 +1970,9 @@ def search(
 
     search_handlers = {
         MediaTypes.MANGA.value: lambda: (
-            mangaupdates.search(query, page)
+            openlibrary.search_editions(query, page, MediaTypes.MANGA.value)
+            if source == Sources.OPENLIBRARY.value
+            else mangaupdates.search(query, page)
             if source == Sources.MANGAUPDATES.value
             else mangabaka.search(query, page)
             if source == Sources.MANGABAKA.value
@@ -1947,12 +2017,20 @@ def search(
             else hardcover.search(query, page, user=user)
         ),
         MediaTypes.COMIC.value: lambda: (
-            gcd.search(query, page, user=user)
+            tebeosfera.search(query, page, MediaTypes.COMIC.value)
+            if source == Sources.TEBEOSFERA.value
+            else openlibrary.search_editions(query, page, MediaTypes.COMIC.value)
+            if source == Sources.OPENLIBRARY.value
+            else gcd.search(query, page, user=user)
             if source == Sources.GCD.value
             else comicvine.search(query, page, user=user)
         ),
         MediaTypes.COMIC_ISSUE.value: lambda: (
-            gcd.search_issues(query, page, user=user)
+            tebeosfera.search(query, page, MediaTypes.COMIC_ISSUE.value)
+            if source == Sources.TEBEOSFERA.value
+            else openlibrary.search_editions(query, page, MediaTypes.COMIC_ISSUE.value)
+            if source == Sources.OPENLIBRARY.value
+            else gcd.search_issues(query, page, user=user)
             if source == Sources.GCD.value
             else comicvine.search_issues(query, page, user=user)
         ),

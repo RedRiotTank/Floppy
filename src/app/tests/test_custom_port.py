@@ -304,7 +304,7 @@ class FloppyPortTests(TestCase):
             "number": 1,
             "title": "Berserk 1",
             "publisher": "Norma Editorial",
-            "isbn": "",
+            "isbn": "9788491670155",
             "base_image": "https://example.com/1.jpg",
             "custom_image": "",
             "image": "https://example.com/1.jpg",
@@ -337,6 +337,7 @@ class FloppyPortTests(TestCase):
         )
         self.assertIn("aspect-2/3", html)
         self.assertIn("On shelf", html)
+        self.assertIn("ISBN 9788491670155", html)
         self.assertIn(reverse("toggle_manga_volume"), html)
         self.assertIn(reverse("update_manga_volume_image"), html)
         self.assertIn("Physical collection", html)

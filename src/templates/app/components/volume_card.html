@@ -47,6 +47,9 @@
         {% blocktranslate with number=volume.number %}Vol. {{ number }}{% endblocktranslate %}
       </div>
       <div class="mt-0.5 line-clamp-2 text-xs text-[var(--color-text-muted)]" title="{{ volume.title }}">{{ volume.title }}</div>
+      {% if volume.isbn %}
+        <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">ISBN {{ volume.isbn }}</div>
+      {% endif %}
       {% if volume.publisher %}
         <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">{{ volume.publisher }}</div>
       {% endif %}
@@ -55,6 +58,9 @@
       <div class="mt-0.5 text-xs text-[var(--color-text-muted)]">
         {% if episode.issue_number %}Issue #{{ episode.issue_number }}{% endif %}{% if episode.issue_number and episode.cover_date %} · {% endif %}{{ episode.cover_date|default:"" }}
       </div>
+      {% if episode.isbn %}
+        <div class="mt-0.5 line-clamp-1 text-[11px] text-[var(--color-text-muted)]">ISBN {{ episode.isbn }}</div>
+      {% endif %}
     {% endif %}
 
     <div class="mt-auto pt-3">

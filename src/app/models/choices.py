@@ -18,6 +18,7 @@ class Sources(models.TextChoices):
     GOOGLEBOOKS = "googlebooks", "Google Books"
     COMICVINE = "comicvine", "Comic Vine"
     GCD = "gcd", "Grand Comics Database"
+    TEBEOSFERA = "tebeosfera", "Tebeosfera"
     BGG = "bgg", "BoardGameGeek"
     MUSICBRAINZ = "musicbrainz", "MusicBrainz"
     POCKETCASTS = "pocketcasts", "Pocket Casts"

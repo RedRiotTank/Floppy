@@ -11,7 +11,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from app.models import MediaTypes, Sources
-from app.providers import services
+from app.providers import openlibrary, services
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,10 @@ LISTADO_MANGA_HEADERS = {
 }
 SEARCH_URL = "https://openlibrary.org/search.json"
 SEARCH_FIELDS = "title,publisher,cover_i,isbn,first_publish_year,key,author_name"
+OPENLIBRARY_EDITION_FIELDS = (
+    "title,key,editions,editions.key,editions.title,editions.isbn,"
+    "editions.publisher,editions.cover_i,editions.publish_date,editions.language"
+)
 HEADERS = {"User-Agent": "Yamtrack/1.0 (github@fuzzygrim.com)"}
 CACHE_TIMEOUT = 60 * 60 * 24
 MAX_PAGES = 5
@@ -171,6 +175,79 @@ DISPLAY_OVERRIDES = {
     "comics": "Comics",
     "panini": "Panini",
 }
+
+EDITION_MARKER_STOP_WORDS = {
+    "book",
+    "books",
+    "castellano",
+    "catalan",
+    "catala",
+    "comic",
+    "comics",
+    "edt",
+    "glenat",
+    "ivrea",
+    "libro",
+    "manga",
+    "mangaline",
+    "milkyway",
+    "norma",
+    "panini",
+    "part",
+    "parte",
+    "planeta",
+    "serie",
+    "series",
+    "tom",
+    "tomo",
+    "tomos",
+    "vol",
+    "volume",
+}
+EXTRA_EDITION_MARKERS = {
+    "black",
+    "blue",
+    "color",
+    "gold",
+    "master",
+    "máxima",
+    "maxima",
+    "nueva",
+    "nuevo",
+    "perfect",
+    "red",
+    "white",
+}
+EDITION_MARKERS = (
+    (EDITION_WORDS - EDITION_MARKER_STOP_WORDS) | EXTRA_EDITION_MARKERS
+)
+OPENLIBRARY_PUBLISHER_TERMS = (
+    ("panini", "Panini"),
+    ("norma", "Norma"),
+    ("glenat", "Glénat"),
+    ("planeta", "Planeta"),
+    ("ivrea", "Ivrea"),
+    ("mangaline", "MangaLine"),
+    ("milkyway", "MilkyWay"),
+    ("ecc", "ECC"),
+    ("astro", "Astro"),
+)
+OPENLIBRARY_PUBLISHER_KEYS = (
+    "panini",
+    "norma",
+    "glenat",
+    "planeta",
+    "ivrea",
+    "mangaline",
+    "milkyway",
+    "ecc",
+    "astro",
+    "edt",
+    "dark horse",
+    "viz",
+    "kodansha",
+    "yen press",
+)
 
 PUBLISHER_PATTERNS = (
     ("panini", "Panini Comics"),
@@ -406,12 +483,13 @@ def build_editions(manga_title, docs):
         isbns = doc.get("isbn") or []
         if isinstance(isbns, str):
             isbns = [isbns]
+        isbn = openlibrary._primary_isbn(isbns) or (str(isbns[0]) if isbns else "")
         volume = {
             "number": number,
             "title": title.strip(),
             "image": image,
             "publisher": publisher,
-            "isbn": str(isbns[0]) if isbns else "",
+            "isbn": isbn,
             "first_publish_year": doc.get("first_publish_year"),
         }
         existing = edition["volumes"].get(number)
@@ -624,47 +702,258 @@ def fetch_listadomanga_editions(title):
     return editions
 
 
-def fetch_openlibrary_editions(title):
-    """Fetch editions from Open Library as a fallback."""
-    docs = []
+def _openlibrary_publisher_term(publisher):
+    """Map a publisher name to an Open Library publisher search term."""
+    normalized = normalize(publisher)
+    for needle, term in OPENLIBRARY_PUBLISHER_TERMS:
+        if needle in normalized:
+            return term
+    return ""
+
+
+def _openlibrary_edition_records(title, publisher_term="", pages=MAX_PAGES):
+    """Return individual Open Library edition records for a title."""
+    cache_key = (
+        "manga_ol_editions_v2_"
+        f"{hashlib.sha256(f'{normalize(title)}|{normalize(publisher_term)}'.encode()).hexdigest()}"
+    )
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    records = []
     seen = set()
-
-    def add_docs(page_docs):
-        for doc in page_docs:
-            key = (
-                doc.get("key"),
-                doc.get("title"),
-                tuple(doc.get("isbn") or []),
-            )
-            if key in seen:
-                continue
-            seen.add(key)
-            docs.append(doc)
-
     try:
-        for page in range(1, MAX_PAGES + 1):
+        for page in range(1, pages + 1):
+            params = {
+                "title": title,
+                "page": page,
+                "limit": PAGE_SIZE,
+                "fields": OPENLIBRARY_EDITION_FIELDS,
+            }
+            if publisher_term:
+                params["publisher"] = publisher_term
             data = services.api_request(
                 Sources.OPENLIBRARY.value,
                 "GET",
                 SEARCH_URL,
-                params={
-                    "title": title,
-                    "page": page,
-                    "limit": PAGE_SIZE,
-                    "fields": SEARCH_FIELDS,
-                },
+                params=params,
                 headers=HEADERS,
             )
-            page_docs = data.get("docs", [])
-            add_docs(page_docs)
+            docs = data.get("docs", [])
+            for work in docs:
+                editions = (work.get("editions") or {}).get("docs") or []
+                for edition in editions:
+                    key = edition.get("key") or edition.get("title")
+                    if not key or key in seen or not edition.get("title"):
+                        continue
+                    seen.add(key)
+                    record = dict(edition)
+                    if not record.get("publisher") and work.get("publisher"):
+                        record["publisher"] = work.get("publisher")
+                    match = re.search(
+                        r"\b(1[89]\d{2}|20\d{2})\b",
+                        str(record.get("publish_date") or ""),
+                    )
+                    record["first_publish_year"] = (
+                        int(match.group(1)) if match else None
+                    )
+                    records.append(record)
             total = data.get("numFound", 0)
-            if len(page_docs) < PAGE_SIZE or len(docs) >= total:
+            if len(docs) < PAGE_SIZE or (page * PAGE_SIZE) >= total:
                 break
     except Exception as exc:
-        logger.warning("Failed to fetch Open Library volumes for %s: %s", title, exc)
-        if not docs:
-            return []
-    return build_editions(title, docs)
+        logger.warning(
+            "Failed to fetch Open Library editions for %s (%s): %s",
+            title,
+            publisher_term or "all",
+            exc,
+        )
+    cache.set(cache_key, records, CACHE_TIMEOUT)
+    return records
+
+
+def fetch_openlibrary_editions(title):
+    """Fetch edition-level volumes from Open Library as a fallback."""
+    if not title:
+        return []
+    records = _openlibrary_edition_records(title)
+    return build_editions(title, records)
+
+
+def _publisher_text(record):
+    publishers = record.get("publisher") or []
+    if isinstance(publishers, str):
+        publishers = [publishers]
+    return " ".join(str(value) for value in publishers if value)
+
+
+def _publisher_keys(text):
+    normalized = normalize(text)
+    return {key for key in OPENLIBRARY_PUBLISHER_KEYS if key in normalized}
+
+
+def _publishers_match(edition_publisher, record):
+    target_text = str(edition_publisher or "")
+    candidate_text = _publisher_text(record)
+    target_keys = _publisher_keys(target_text)
+    candidate_keys = _publisher_keys(candidate_text)
+    if target_keys and candidate_keys:
+        return bool(target_keys & candidate_keys)
+    if target_keys != candidate_keys:
+        return False
+    if not normalize(target_text):
+        return False
+    target = normalize(target_text)
+    candidate = normalize(candidate_text)
+    return bool(target and candidate and (target in candidate or candidate in target))
+
+
+def _edition_marker_tokens(title, manga_title):
+    """Return the edition qualifier markers an edition title asks for."""
+    qualifier_tokens = []
+    for match in re.finditer(r"\(([^)]*)\)|\[([^\]]*)\]", str(title or "")):
+        qualifier = match.group(1) or match.group(2) or ""
+        qualifier_tokens.extend(normalize(qualifier).split())
+    base_tokens = normalize(PAREN_RE.sub(" ", str(title or ""))).split()
+    title_tokens = set(normalize(manga_title).split())
+    markers = set()
+    for token in base_tokens + qualifier_tokens:
+        if token in title_tokens or token in LANGUAGE_TOKENS:
+            continue
+        canonical = EDITION_ALIASES.get(token, token)
+        if canonical in EDITION_MARKERS:
+            markers.add(canonical)
+    return markers
+
+
+def _record_marker_tokens(title, manga_title):
+    title_tokens = set(normalize(manga_title).split())
+    markers = set()
+    for token in normalize(title).split():
+        if token in title_tokens:
+            continue
+        canonical = EDITION_ALIASES.get(token, token)
+        if canonical in EDITION_MARKERS:
+            markers.add(canonical)
+    return markers
+
+
+def _title_has_manga_tokens(title, manga_title):
+    candidate_tokens = normalize(title).split()
+    if not candidate_tokens:
+        return False
+    for token in normalize(manga_title).split():
+        if token in candidate_tokens:
+            continue
+        if not any(tokens_similar(token, candidate) for candidate in candidate_tokens):
+            return False
+    return True
+
+
+def _record_volume_number(title):
+    cleaned = PAREN_RE.sub(" ", str(title or ""))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    candidates = [cleaned, cleaned.split(":", 1)[0].strip()]
+    for candidate in candidates:
+        match = VOLUME_RE.search(candidate) or TRAILING_NUMBER_RE.search(candidate)
+        if not match:
+            continue
+        number = int(match.group(1))
+        if 0 <= number <= MAX_VOLUME_NUMBER:
+            return number
+    return None
+
+
+def _record_matches_edition(record, manga_title, target_markers):
+    title = record.get("title") or ""
+    if not title or not _title_has_manga_tokens(title, manga_title):
+        return False
+    candidate_markers = _record_marker_tokens(title, manga_title)
+    return candidate_markers == target_markers
+
+
+def _choose_openlibrary_record(records):
+    def score(record):
+        isbns = record.get("isbn") or []
+        if isinstance(isbns, str):
+            isbns = [isbns]
+        normalized = openlibrary._normalized_isbn_values(isbns)
+        return (
+            2 if any(len(value) == 13 for value in normalized) else 0,
+            1 if normalized else 0,
+            1 if record.get("cover_i") or record.get("covers") else 0,
+            str(record.get("key") or ""),
+        )
+
+    usable = [record for record in records if record.get("isbn")]
+    if not usable:
+        return None
+    return max(usable, key=score)
+
+
+def enrich_editions_with_isbns(editions, title):
+    """Fill missing edition ISBNs from publisher-specific Open Library records."""
+    if not editions or not title:
+        return editions
+
+    terms = sorted(
+        {
+            term
+            for edition in editions
+            if (term := _openlibrary_publisher_term(edition.get("publisher")))
+        },
+    )
+    records_by_term = {
+        term: _openlibrary_edition_records(title, term, pages=MAX_PAGES)
+        for term in terms
+    }
+
+    for edition in editions:
+        edition_title = edition.get("title") or edition.get("label") or ""
+        if _is_catalan(edition_title):
+            continue
+        term = _openlibrary_publisher_term(edition.get("publisher"))
+        records = records_by_term.get(term, [])
+        if not records:
+            continue
+        target_markers = _edition_marker_tokens(edition_title, title)
+        records_by_number = {}
+        for record in records:
+            number = _record_volume_number(record.get("title"))
+            if number is None:
+                continue
+            records_by_number.setdefault(number, []).append(record)
+
+        for volume in edition.get("volumes") or []:
+            if volume.get("isbn"):
+                volume["isbn"] = (
+                    openlibrary._primary_isbn([volume["isbn"]]) or volume["isbn"]
+                )
+                continue
+            candidates = [
+                record
+                for record in records_by_number.get(volume.get("number"), [])
+                if _publishers_match(edition.get("publisher"), record)
+                and _record_matches_edition(record, title, target_markers)
+            ]
+            chosen = _choose_openlibrary_record(candidates)
+            if not chosen:
+                continue
+            isbns = chosen.get("isbn") or []
+            if isinstance(isbns, str):
+                isbns = [isbns]
+            volume["isbn"] = (
+                openlibrary._primary_isbn(isbns) or (str(isbns[0]) if isbns else "")
+            )
+            if (
+                volume.get("image") in (None, "", settings.IMG_NONE)
+                and chosen.get("cover_i")
+            ):
+                volume["image"] = (
+                    f"https://covers.openlibrary.org/b/id/{chosen['cover_i']}-L.jpg"
+                )
+    return editions
 
 
 def get_manga_editions(title, user=None):
@@ -679,7 +968,9 @@ def get_manga_editions(title, user=None):
         return cached
 
     editions = fetch_listadomanga_editions(title)
-    if not editions:
+    if editions:
+        editions = enrich_editions_with_isbns(editions, title)
+    else:
         editions = fetch_openlibrary_editions(title)
     editions.sort(key=lambda edition: (-len(edition["volumes"]), edition["label"]))
     cache.set(cache_key, editions, CACHE_TIMEOUT)

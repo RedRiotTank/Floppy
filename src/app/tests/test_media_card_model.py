@@ -132,6 +132,62 @@ class MediaCardModelTest(TestCase):
                 )
                 self.assertEqual(reading["text"], "Reading")
 
+    def test_home_reading_chip_uses_top_right_and_hides_physical_progress(self):
+        """Home cards show reading status without purchase progress."""
+        for media_type in (MediaTypes.COMIC.value, MediaTypes.MANGA.value):
+            with self.subTest(media_type=media_type):
+                media = SimpleNamespace(
+                    status=Status.IN_PROGRESS.value,
+                    physical_owned_count=1,
+                    physical_total_count=2,
+                )
+                chips = _corner_chips(
+                    {
+                        "item": self.item,
+                        "media": media,
+                        "user": self.user,
+                        "home_row_id": "continue",
+                    },
+                    media_type,
+                )
+                reading = next(
+                    chip
+                    for chip in chips
+                    if chip["kind"] == "text" and chip["position"] == "top-right"
+                )
+                self.assertEqual(reading["text"], "Reading")
+                self.assertFalse(
+                    [chip for chip in chips if chip["kind"] == "physical"],
+                )
+
+    def test_game_physical_chip_is_visible_top_right(self):
+        """Games keep a visible On shelf mark on Home and library cards."""
+        self.user.game_physical_enabled = True
+        self.user.save(update_fields=["game_physical_enabled"])
+        game_item = Item.objects.create(
+            media_id="model-game",
+            source=Sources.IGDB.value,
+            media_type=MediaTypes.GAME.value,
+            title="Model Game",
+        )
+        game = SimpleNamespace(physical_owned=True)
+        for ctx in (
+            {"item": game_item, "media": game, "user": self.user},
+            {
+                "item": game_item,
+                "media": game,
+                "user": self.user,
+                "home_row_id": "games",
+            },
+        ):
+            chips = _corner_chips(ctx, MediaTypes.GAME.value)
+            shelf = next(
+                chip for chip in chips
+                if chip["text"] == "On shelf"
+            )
+            self.assertEqual(shelf["kind"], "text")
+            self.assertEqual(shelf["position"], "top-right")
+
     def test_hover_actions(self):
         """The hover buttons track, list and link to history, and hide on public pages."""
         ctx = card_context({"user": self.user}, "library", {"item": self.item, "media": self.movie})

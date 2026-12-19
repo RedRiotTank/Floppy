@@ -413,6 +413,7 @@ def _corner_chips(ctx, media_type):
             "title": _("Endless game"),
         })
     user = ctx.get("user")
+    is_home_card = ctx.get("home_row_id") not in (None, "")
     if media and not ctx.get("public_view") and media_type in {
         MediaTypes.COMIC.value,
         MediaTypes.MANGA.value,
@@ -423,7 +424,7 @@ def _corner_chips(ctx, media_type):
             progress_tail = _progress_text(ctx, media_type).lstrip("• ").strip()
             chips.append({
                 "kind": "text",
-                "position": "bottom-left",
+                "position": "top-right" if is_home_card else "bottom-left",
                 "text": reading_label,
                 "color": {
                     Status.COMPLETED.value: "#6ee7b7",
@@ -436,7 +437,7 @@ def _corner_chips(ctx, media_type):
             })
         owned_count = int(_safe(media, "physical_owned_count") or 0)
         total_count = int(_safe(media, "physical_total_count") or 0)
-        if owned_count > 0:
+        if owned_count > 0 and not is_home_card:
             complete = total_count > 0 and owned_count >= total_count
             chips.append({
                 "kind": "physical",
@@ -457,8 +458,16 @@ def _corner_chips(ctx, media_type):
         and user.is_physical_tracking_enabled(media_type)
     ):
         chips.append({
-            "kind": "physical",
-            "position": "bottom-right",
+            "kind": "text",
+            "position": (
+                "bottom-right"
+                if media_type in {
+                    MediaTypes.TV.value,
+                    MediaTypes.SEASON.value,
+                    MediaTypes.ANIME.value,
+                }
+                else "top-right"
+            ),
             "text": _("On shelf"),
             "color": "#6ee7b7",
             "title": _("Owned physically"),

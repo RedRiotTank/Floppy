@@ -38,8 +38,9 @@ from app.models import (
     ItemTag,
     MediaTypes,
     PodcastShowTracker,
+    Sources,
 )
-from app.providers import services
+from app.providers import openlibrary, services, tebeosfera
 from app.services import metadata_resolution
 from app.templatetags import app_tags
 from app.templatetags.app_tags import (
@@ -534,7 +535,26 @@ def _all_scope_barcode_groups(request, query, groups):
                 )
                 group["total"] += 1
 
-    isbn = services._normalize_isbn_candidate(query)
+    def add_online_results(media_type, results):
+        online = helpers.enrich_items_with_user_data(
+            request,
+            results,
+            section_name="search",
+        )
+        if not online:
+            return
+        group = group_for(media_type)
+        shown = {_item_key(r["item"]) for r in group["results"]}
+        fresh = [
+            {**r, "matched_title": None}
+            for r in online[:LOCAL_GROUP_LIMIT]
+            if _item_key(r["item"]) not in shown
+        ]
+        group["results"] += fresh
+        group["total"] += len(fresh)
+
+    barcode = services._normalize_barcode_candidate(query)
+    isbn = barcode["isbn"] if barcode and barcode.get("kind") == "isbn" else None
     if isbn:
         for media_type in (t for t in BARCODE_SEARCH_TYPES if t in enabled):
             source = metadata_resolution.metadata_default_source(user, media_type)
@@ -555,22 +575,29 @@ def _all_scope_barcode_groups(request, query, groups):
                     exception_summary(exc),
                 )
                 continue
-            online = helpers.enrich_items_with_user_data(
-                request,
-                data.get("results") or [],
-                section_name="search",
-            )
-            if not online:
+            add_online_results(media_type, data.get("results") or [])
+
+        # The Open Library ISBN endpoint knows the exact Spanish edition even
+        # when the user's default manga/comic provider only knows the series.
+        for media_type in (MediaTypes.MANGA.value, MediaTypes.COMIC.value):
+            if media_type not in enabled:
                 continue
-            group = group_for(media_type)
-            shown = {_item_key(r["item"]) for r in group["results"]}
-            fresh = [
-                {**r, "matched_title": None}
-                for r in online[:LOCAL_GROUP_LIMIT]
-                if _item_key(r["item"]) not in shown
-            ]
-            group["results"] += fresh
-            group["total"] += len(fresh)
+            if metadata_resolution.metadata_default_source(user, media_type) == Sources.OPENLIBRARY.value:
+                continue
+            exact = openlibrary.isbn_search_result(isbn, media_type)
+            if exact:
+                add_online_results(media_type, exact.get("results") or [])
+    elif barcode and barcode.get("kind") == "issn":
+        try:
+            data = tebeosfera.search(query, 1, MediaTypes.COMIC_ISSUE.value)
+        except Exception as exc:  # a catalogue outage never breaks All search
+            logger.warning(
+                "ISSN barcode search failed: %s",
+                exception_summary(exc),
+            )
+            data = None
+        if data:
+            add_online_results(MediaTypes.COMIC_ISSUE.value, data.get("results") or [])
 
     order = {t: i for i, t in enumerate(enabled)}
     return sorted(by_type.values(), key=lambda g: order.get(g["media_type"], 99))
@@ -606,7 +633,7 @@ def _search_context(request):
                 logger.debug("Local search failed: %s", exception_summary(exc))
         if request.user.is_authenticated and query:
             local_groups = _all_scope_barcode_groups(request, query, local_groups)
-            isbn_search = bool(services._normalize_isbn_candidate(query))
+            isbn_search = bool(services._normalize_barcode_candidate(query))
         return {
             "user": request.user,
             "media_type": media_type,

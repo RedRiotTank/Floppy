@@ -163,8 +163,9 @@ def _enrich_comic_issues(issues, user, source, comic_item=None):
     for issue in issues:
         entry = dict(issue)
         media_id = str(entry["media_id"])
+        item = item_by_media_id.get(media_id)
         entry["history"] = history_by_media_id.get(media_id, [])
-        entry["item"] = item_by_media_id.get(media_id)
+        entry["item"] = item
         tracked_owned = any(
             bool(getattr(history_entry, "physical_owned", False))
             for history_entry in entry["history"]
@@ -172,6 +173,15 @@ def _enrich_comic_issues(issues, user, source, comic_item=None):
         entry["physical_owned"] = bool(
             ownership_by_media_id.get(media_id)
         ) or tracked_owned
+        isbn = entry.get("isbn")
+        if isinstance(isbn, (list, tuple)):
+            isbn = next((str(value) for value in isbn if value), "")
+        if not isbn and item is not None:
+            item_isbns = item.isbn or []
+            if isinstance(item_isbns, str):
+                item_isbns = [item_isbns]
+            isbn = next((str(value) for value in item_isbns if value), "")
+        entry["isbn"] = str(isbn) if isbn else ""
         enriched.append(entry)
     return enriched
 

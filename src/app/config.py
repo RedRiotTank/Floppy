@@ -138,7 +138,7 @@ MEDIA_TYPE_CONFIG = {
         "date_key": "end_date",
     },
     MediaTypes.MANGA.value: {
-        "sources": [Sources.MAL, Sources.MANGAUPDATES, Sources.MANGABAKA],
+        "sources": [Sources.MAL, Sources.MANGAUPDATES, Sources.MANGABAKA, Sources.OPENLIBRARY],
         "default_source": Sources.MAL,
         "unicode_icon": "📚",
         "verb": (gettext_noop("read"), gettext_noop("read")),
@@ -189,7 +189,7 @@ MEDIA_TYPE_CONFIG = {
         "unit": ("P", gettext_noop("Page")),
     },
     MediaTypes.COMIC.value: {
-        "sources": [Sources.COMICVINE, Sources.GCD],
+        "sources": [Sources.COMICVINE, Sources.GCD, Sources.OPENLIBRARY, Sources.TEBEOSFERA],
         "default_source": Sources.COMICVINE,
         "unicode_icon": "📕",
         "verb": (gettext_noop("read"), gettext_noop("read")),
@@ -203,7 +203,7 @@ MEDIA_TYPE_CONFIG = {
         "unit": ("#", gettext_noop("Issue")),
     },
     MediaTypes.COMIC_ISSUE.value: {
-        "sources": [Sources.COMICVINE, Sources.GCD],
+        "sources": [Sources.COMICVINE, Sources.GCD, Sources.OPENLIBRARY, Sources.TEBEOSFERA],
         "default_source": Sources.COMICVINE,
         "unicode_icon": "📄",
         "verb": (gettext_noop("read"), gettext_noop("read")),
