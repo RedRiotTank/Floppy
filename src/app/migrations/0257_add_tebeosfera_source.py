@@ -5,6 +5,26 @@ from django.db import migrations, models
 from app.migration_operations import AddConstraintIfNotExists, RemoveConstraintIfExists
 
 
+def drop_identity_triggers(apps, schema_editor):
+    """Drop provider-switch guard triggers before remaking SQLite tables."""
+    from importlib import import_module
+
+    import_module("app.migrations.0238_identity_database_triggers").uninstall(
+        apps,
+        schema_editor,
+    )
+
+
+def reinstall_identity_triggers(apps, schema_editor):
+    """Reinstall the guard triggers after the item table remake."""
+    from importlib import import_module
+
+    import_module("app.migrations.0238_identity_database_triggers").install(
+        apps,
+        schema_editor,
+    )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -12,6 +32,11 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(
+            drop_identity_triggers,
+            reinstall_identity_triggers,
+            elidable=False,
+        ),
         RemoveConstraintIfExists(
             model_name='item',
             name='app_item_source_valid',
@@ -64,5 +89,10 @@ class Migration(migrations.Migration):
         AddConstraintIfNotExists(
             model_name='item',
             constraint=models.CheckConstraint(condition=models.Q(('source__in', ['tmdb', 'tvdb', 'mal', 'mangaupdates', 'mangabaka', 'igdb', 'vndb', 'imdb', 'openlibrary', 'hardcover', 'googlebooks', 'comicvine', 'gcd', 'tebeosfera', 'bgg', 'musicbrainz', 'pocketcasts', 'gpodder', 'podcastindex', 'audiobookshelf', 'storyteller', 'plex', 'manual', 'youtube'])), name='app_item_source_valid'),
+        ),
+        migrations.RunPython(
+            reinstall_identity_triggers,
+            drop_identity_triggers,
+            elidable=False,
         ),
     ]
