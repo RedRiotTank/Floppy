@@ -271,12 +271,12 @@ function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
         <img data-media-artwork="" loading="lazy" decoding="sync" alt={model.title}
           className="w-16 h-24 object-cover rounded shadow-md bg-[var(--color-surface-alt)]" src={model.image.src} />
       </a>
-      {model.artworkOverlays?.rating && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
-        title={model.artworkOverlays.rating.title} aria-label={model.artworkOverlays.rating.title}>
-        <span className="artwork-badge"><span>{model.artworkOverlays.rating.label}</span></span>
+      {artworkOverlays?.rating && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
+        title={artworkOverlays.rating.title} aria-label={artworkOverlays.rating.title}>
+        <span className="artwork-badge"><span>{artworkOverlays.rating.label}</span></span>
       </span>}
-      {model.artworkOverlays?.notes && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-right"
-        title={model.artworkOverlays.notes.title} role="img" aria-label={model.artworkOverlays.notes.title}>
+      {artworkOverlays?.notes && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-right"
+        title={artworkOverlays.notes.title} role="img" aria-label={artworkOverlays.notes.title}>
         <span className="artwork-badge artwork-badge--notes" />
       </span>}
     </div>
@@ -699,6 +699,7 @@ export const MediaCard = React.memo(function MediaCard({
   </span> : <img decoding="sync" loading="lazy" alt={model.title} className={imgClass} style={aspectStyle} src={art.src}
     data-image-source={art.source} {...(model.video ? { 'data-image-fallback': art.fallback, 'data-image-fallback-on-small': 'true' } : {})} />;
   const bar = live && 'progressBar' in live ? live.progressBar : model.progressBar;
+  const artworkOverlays = live?.artworkOverlays ?? model.artworkOverlays;
   const lineNodes = (((live && 'lines' in live) ? live.lines : model.lines) || [])
     .map((line, index) => <Line key={index} line={line} />);
   const card = <>
@@ -738,22 +739,22 @@ export const MediaCard = React.memo(function MediaCard({
             return chip && <CardStatusChip chip={chip} />;
           })()}</div>}</div>
       {(model.cornerChips || []).map((chip) => <CornerChip key={chip.kind} chip={chip} labels={copy} />)}
-      {model.artworkOverlays?.rating && <span
+      {artworkOverlays?.rating && <span
         className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
-        title={model.artworkOverlays.rating.title}
-        aria-label={model.artworkOverlays.rating.title}>
+        title={artworkOverlays.rating.title}
+        aria-label={artworkOverlays.rating.title}>
         <span className="artwork-badge">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
           </svg>
-          <span>{model.artworkOverlays.rating.label}</span>
+          <span>{artworkOverlays.rating.label}</span>
         </span>
       </span>}
-      {model.artworkOverlays?.notes && <span
+      {artworkOverlays?.notes && <span
         className="artwork-overlay-badges artwork-overlay-badges--bottom-right"
-        title={model.artworkOverlays.notes.title}
+        title={artworkOverlays.notes.title}
         role="img"
-        aria-label={model.artworkOverlays.notes.title}>
+        aria-label={artworkOverlays.notes.title}>
         <span className="artwork-badge artwork-badge--notes">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

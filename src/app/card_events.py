@@ -7,7 +7,9 @@ and listen for this event instead.
 
 import json
 
-from app.media_card_model import rating_model
+from django.utils.translation import gettext as _
+
+from app.media_card_model import _has_notes_value, rating_model
 from app.templatetags import app_tags
 
 
@@ -17,16 +19,25 @@ def card_update_event(item, media, user):
     status = None
     statusless = False
     rating = None
+    overlays = {}
     if media is not None:
         status = getattr(media, "aggregated_status", None) or media.status or None
         statusless = bool(getattr(media, "is_statusless", False))
         rating = rating_model({"user": user, "media": media, "item": item}, kind)
+        if rating and rating.get("label") is not None:
+            overlays["rating"] = {
+                "label": rating["label"],
+                "title": _("Your rating: %(value_1)s") % {"value_1": rating["label"]},
+            }
+        if _has_notes_value(media):
+            overlays["notes"] = {"title": _("Has notes")}
     return {
         "cardKey": app_tags.item_slot_id("media-card", item),
         "status": status,
         "statusless": statusless,
         "statusColor": app_tags.status_color(status) if status else None,
         "rating": rating,
+        "artworkOverlays": overlays,
     }
 
 
