@@ -486,6 +486,41 @@ def _corner_chips(ctx, media_type):
     return chips
 
 
+def _has_notes_value(value):
+    """Return whether a media entry or play carries non-blank notes text."""
+    if value is None:
+        return False
+    if isinstance(value, dict):
+        notes = value.get("notes")
+        history = value.get("all_history") or value.get("history") or []
+    else:
+        notes = getattr(value, "notes", "")
+        history = getattr(value, "all_history", None) or getattr(value, "history", None)
+    if isinstance(notes, str) and notes.strip():
+        return True
+    if not isinstance(history, (list, tuple)):
+        return False
+    for play in history:
+        play_notes = play.get("notes") if isinstance(play, dict) else getattr(play, "notes", "")
+        if isinstance(play_notes, str) and play_notes.strip():
+            return True
+    return False
+
+
+def _artwork_overlays(ctx, rating, note_source=None):
+    """Return the rating and notes badges drawn over a card's artwork."""
+    overlays = {}
+    if rating and rating.get("label") is not None:
+        overlays["rating"] = {
+            "label": rating["label"],
+            "title": _("Your rating: %(value_1)s") % {"value_1": rating["label"]},
+        }
+    source = note_source if note_source is not None else ctx.get("media")
+    if not ctx.get("public_view") and _has_notes_value(source):
+        overlays["notes"] = {"title": _("Has notes")}
+    return overlays
+
+
 def card_model(ctx):
     """Return the card's visible content from a ``card_context`` result."""
     item = ctx["item"]
@@ -517,6 +552,7 @@ def card_model(ctx):
             "tracked": bool(ctx.get("media")),
             "status": _safe(ctx.get("media"), "aggregated_status") or _safe(ctx.get("media"), "status") or "",
         }
+    rating = rating_model(ctx, media_type)
     return {
         "mediaType": _safe(item, "media_type"),
         "shape": card_shape(media_type, bool(ctx.get("video_landscape"))),
@@ -538,6 +574,7 @@ def card_model(ctx):
         else app_tags.alternative_title(item, ctx.get("user")),
         "statusChip": _status_chip(ctx),
         "cornerChips": _corner_chips(ctx, media_type),
+        "artworkOverlays": _artwork_overlays(ctx, rating),
         "titleLinks": [
             {"url": part["url"], "label": part["label"]}
             for part in (_safe(ctx.get("media"), "card_links") or [])
@@ -549,7 +586,7 @@ def card_model(ctx):
         "cardKey": app_tags.item_slot_id("media-card", item),
         "statusId": app_tags.item_slot_id("media-status-chip", item),
         "ratingId": app_tags.item_slot_id("media-card-rating", item),
-        "rating": rating_model(ctx, media_type),
+        "rating": rating,
         "ratingEditable": not (
             ctx.get("public_view")
             or ctx.get("is_recommend_mode")
@@ -663,6 +700,14 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         }
         for line in card_lines(user, media_type, item, entry)
     )
+    history_overlays = {}
+    if score_text is not None:
+        history_overlays["rating"] = {
+            "label": score_text,
+            "title": _("Your rating: %(value_1)s") % {"value_1": score_text},
+        }
+    if not _safe(entry, "public_view") and _has_notes_value(entry):
+        history_overlays["notes"] = {"title": _("Has notes")}
     return {
         "mediaType": media_type,
         "shape": "square" if card_class == "search-result-card-square" else "poster",
@@ -680,6 +725,7 @@ def history_card_model(entry, card_class, history_mode, user, request=None):
         "altTitle": app_tags.alternative_title(item, user),
         "statusChip": chip,
         "cornerChips": corner,
+        "artworkOverlays": history_overlays,
         "titleLinks": [],
         "progressBar": None,
         "scoreText": score_text,
@@ -695,6 +741,7 @@ def row_card_model(item, media, title, matched_title, user, request=None):
     media_type = _safe(item, "media_type")
     ctx = {"item": item, "media": media, "title": title, "user": user, "request": request}
     resolved = _title(ctx, media_type)
+    overlays = _artwork_overlays(ctx, rating_model(ctx, media_type))
     lines = [
         {
             "clamp": True,
@@ -727,6 +774,7 @@ def row_card_model(item, media, title, matched_title, user, request=None):
         ),
         "lines": lines,
         "cornerChips": [],
+        "artworkOverlays": overlays,
         "titleLinks": [],
         "actions": card_actions(ctx),
     }
@@ -1403,6 +1451,11 @@ def music_tracker_card_model(kind, tracker, user, request=None):
         "altTitle": None,
         "statusChip": chip,
         "cornerChips": [],
+        "artworkOverlays": _artwork_overlays(
+            {"public_view": False},
+            {"label": label},
+            tracker,
+        ),
         "titleLinks": [],
         "progressBar": None,
         "lines": [

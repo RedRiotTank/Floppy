@@ -15,10 +15,13 @@
 {% endif %}
 {# Top section — mirrors media_details.html layout exactly #}
 <div class="flex flex-col md:flex-row gap-8 md:gap-10 mb-2 md:mb-8">
-  <div class="w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0">
+  <div class="relative w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0">
     <img alt="{{ episode_title }}"
          class="w-full rounded-lg shadow-lg bg-[var(--color-surface)] object-cover"
          src="{% if episode %}{{ episode.image|image_url }}{% else %}{{ IMG_NONE }}{% endif %}">
+    {% if not public_view and episode %}
+      {% include "app/components/episode_artwork_badges.html" with episode=episode user=user artwork_badges_id=episode_artwork_badges_id artwork_badges_position="bottom-left" only %}
+    {% endif %}
   </div>
 
   <div class="md:w-3/4">

@@ -10,7 +10,8 @@ import requests
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import prefetch_related_objects
+from django.core.exceptions import ValidationError
+from django.db.models import F, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -1018,6 +1019,79 @@ def _render_season_progress_oob(related_season):
     return spans
 
 
+def _progress_percent(watched, total):
+    try:
+        watched = int(watched or 0)
+        total = int(total or 0)
+    except (TypeError, ValueError):
+        return None
+    if total <= 0:
+        return None
+    return max(0, min(100, round(watched / total * 100)))
+
+
+def _episode_progress_event(related_season):
+    """Build the progress event shared with the card and collection sidebar."""
+    if hasattr(related_season, "_invalidate_episode_stats"):
+        related_season._invalidate_episode_stats()
+    season_watched = len(related_season.watched_once_numbers)
+    season_total = getattr(related_season, "max_progress", None)
+    if not season_total:
+        season_total = getattr(related_season.item, "provider_episode_count", None)
+    if not season_total:
+        season_total = getattr(related_season.item, "local_season_episode_count", None)
+    season_percent = _progress_percent(season_watched, season_total)
+
+    tv_data = None
+    try:
+        tv = related_season.related_tv
+    except Exception:
+        tv = None
+    if tv is not None:
+        seasons = list(tv.seasons.select_related("item").all())
+        if not any(season.pk == related_season.pk for season in seasons):
+            seasons.append(related_season)
+        main_seasons = [
+            season
+            for season in seasons
+            if season.item.season_number not in (None, 0)
+            and season.status != Status.DROPPED.value
+        ]
+        tv_watched = sum(len(season.watched_once_numbers) for season in main_seasons)
+        tv_total = getattr(tv.item, "provider_episode_count", None)
+        if not tv_total:
+            counts = [
+                getattr(season.item, "provider_episode_count", None)
+                for season in main_seasons
+            ]
+            if counts and all(isinstance(count, int) and count > 0 for count in counts):
+                tv_total = sum(counts)
+        tv_percent = _progress_percent(tv_watched, tv_total)
+        if tv_percent is not None:
+            tv_data = {
+                "watched": int(tv_watched),
+                "total": int(tv_total),
+                "percent": tv_percent,
+            }
+
+    event = {
+        "id": related_season.id,
+        "tv_id": related_season.related_tv_id,
+        "completed": related_season.completed_episode_count,
+        "watched_once": season_watched,
+        "rewatching": related_season.is_rewatching,
+    }
+    if season_percent is not None:
+        event["season"] = {
+            "watched": season_watched,
+            "total": int(season_total),
+            "percent": season_percent,
+        }
+    if tv_data is not None:
+        event["tv"] = tv_data
+    return event
+
+
 def _render_notes_section_oob(
     request,
     entries,
@@ -1087,6 +1161,25 @@ def _render_track_action_oob(request, instance, return_url, *, polled=False):
     )
 
 
+def _attach_episode_route_attrs(episode):
+    """Give an Episode play the item identity fields templates expect."""
+    if episode is None or isinstance(episode, dict):
+        return episode
+    item = getattr(episode, "item", None)
+    if item is None and getattr(episode, "item_id", None):
+        item = Item.objects.filter(pk=episode.item_id).first()
+        if item is not None:
+            episode.item = item
+    if item is not None:
+        episode.media_id = item.media_id
+        episode.source = item.source
+        episode.season_number = item.season_number
+        episode.episode_number = item.episode_number
+        episode.library_media_type = item.library_media_type
+    episode.media_type = MediaTypes.EPISODE.value
+    return episode
+
+
 def _write_episode_save_oob(
     response,
     request,
@@ -1108,12 +1201,16 @@ def _write_episode_save_oob(
     path and emit the matching variant; sending the wrong one just no-ops since
     HTMX silently drops OOB swaps with no matching element.
     """
+    episode = _attach_episode_route_attrs(episode)
     parsed_next = urlparse(next_path).path
     path_parts = [segment for segment in parsed_next.split("/") if segment]
     is_episode_page = (
-        len(path_parts) >= DETAILS_ROUTE_MIN_SEGMENTS
-        and path_parts[0] == "details"
-        and "episode" in path_parts
+        (
+            len(path_parts) >= DETAILS_ROUTE_MIN_SEGMENTS
+            and path_parts[0] == "details"
+            and "episode" in path_parts
+        )
+        or (len(path_parts) >= 2 and path_parts[0] == "floppy" and path_parts[1] == "episode")
     )
 
     if is_episode_page:
@@ -1154,6 +1251,23 @@ def _write_episode_save_oob(
         )
         response.write(
             _render_track_action_oob(request, related_season, parsed_next),
+        )
+        response.write(
+            render_to_string(
+                "app/components/episode_artwork_badges.html",
+                {
+                    "episode": episode,
+                    "user": request.user,
+                    "artwork_badges_id": (
+                        f"episode-artwork-badges-{source}-{media_id}"
+                        f"-{season_number}-{episode_number}"
+                    ),
+                    "artwork_badges_oob": True,
+                    "artwork_badges_position": "bottom-left",
+                    "public_view": False,
+                },
+                request=request,
+            ),
         )
         # The episode page lists every watch note, same as the movie/season
         # pages, so an edited note has to be pushed back the same way. Episode
@@ -1198,6 +1312,8 @@ def _write_episode_save_oob(
                     "episode": episode,
                     "target_suffix": target_suffix,
                     "track_button_oob": True,
+                    "detail_return_url": parsed_next,
+                    "request": request,
                 },
                 request=request,
             ),
@@ -1224,17 +1340,23 @@ def _write_episode_save_oob(
             request=request,
         ),
     )
+    response.write(
+        render_to_string(
+            "app/components/episode_artwork_badges.html",
+            {
+                "episode": episode,
+                "user": request.user,
+                "artwork_badges_id": f"episode-artwork-badges-{episode.item_id}",
+                "artwork_badges_oob": True,
+                "artwork_badges_position": "top-left",
+                "public_view": False,
+            },
+            request=request,
+        ),
+    )
     response.write(_render_season_progress_oob(related_season))
     response["HX-Trigger-After-Swap"] = json.dumps(
-        {
-            "detail-progress-updated": {
-                "id": related_season.id,
-                "tv_id": related_season.related_tv_id,
-                "completed": related_season.completed_episode_count,
-                "watched_once": len(related_season.watched_once_numbers),
-                "rewatching": related_season.is_rewatching,
-            },
-        },
+        {"detail-progress-updated": _episode_progress_event(related_season)},
     )
     response.write(
         _render_track_action_oob(request, related_season, parsed_next),
@@ -1525,6 +1647,176 @@ def episode_drop(request):
     return helpers.redirect_back(request)
 
 
+@require_POST
+def episode_toggle(request):
+    """Quickly mark an episode watched or unwatched without opening the modal."""
+    media_id = (request.POST.get("media_id") or "").strip()
+    source = (request.POST.get("source") or "").strip()
+    try:
+        season_number = int(request.POST.get("season_number") or "")
+        episode_number = int(request.POST.get("episode_number") or "")
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("Invalid episode.")
+    action = "unwatch" if request.POST.get("action") == "unwatch" else "watch"
+    library_media_type = (request.POST.get("library_media_type") or "").strip()
+    next_path = request.GET.get("next") or request.POST.get("return_url") or ""
+
+    if source == Sources.TMDB.value and next_path:
+        parsed_next_path = urlparse(next_path).path
+        path_parts = [segment for segment in parsed_next_path.split("/") if segment]
+        if len(path_parts) >= DETAILS_ROUTE_MIN_SEGMENTS and path_parts[0] == "details":
+            route_source = path_parts[1]
+            if route_source in {choice[0] for choice in Sources.choices}:
+                source = route_source
+
+    discover_tab_cache.mark_active_from_request(
+        request,
+        fallback_media_type=library_media_type or MediaTypes.TV.value,
+    )
+    page_library = _page_library_media_type(next_path)
+    collection_entry = None
+
+    if action == "watch":
+        try:
+            resolve_episode_coordinate(
+                media_id,
+                source,
+                season_number,
+                episode_number,
+                language=metadata_resolution.metadata_language_default(request.user),
+            )
+        except InvalidEpisodeCoordinateError:
+            return HttpResponse("Episode not found", status=404)
+        related_season = fork_services_episode.resolve_or_create_season(
+            request.user,
+            media_id,
+            source,
+            season_number,
+            library_media_type=library_media_type,
+            page_library_media_type=page_library,
+        )
+        try:
+            result = related_season.watch(
+                episode_number,
+                timezone.now(),
+                watch_operation_id=request.POST.get("watch_operation_id") or uuid4(),
+                status=Status.COMPLETED.value,
+            )
+        except fork_services_episode.EpisodeWatchConflictError as error:
+            return HttpResponse(error.code, status=409)
+        except ValidationError:
+            return HttpResponseBadRequest("Invalid watch operation.")
+        episode = result.episode
+        related_season._invalidate_episode_stats()
+        related_season._sync_status_after_episode_change()
+        cache_utils.clear_library_view_caches(
+            related_season.user_id,
+            media_types=(MediaTypes.EPISODE.value,),
+        )
+        episode_history = list(
+            Episode.objects.filter(
+                related_season=related_season,
+                item__episode_number=episode_number,
+            )
+            .select_related("item", "related_season")
+            .order_by("-end_date", "-created_at")
+        )
+        episode = next(
+            (entry for entry in episode_history if entry.pk == episode.pk),
+            episode,
+        )
+        episode.history = episode_history
+        episode.collection_entry = CollectionEntry.objects.filter(
+            item=episode.item,
+            user=request.user,
+        ).select_related("item").first()
+        message = f"Marked episode {episode_number} watched."
+    else:
+        related_season = metadata_resolution.find_tracked_season(
+            request.user,
+            media_id,
+            source,
+            season_number,
+            library_media_type=library_media_type or page_library or None,
+        )
+        if related_season is None:
+            return HttpResponse("Episode not found", status=404)
+        target = (
+            Episode.objects.filter(
+                related_season=related_season,
+                item__episode_number=episode_number,
+            )
+            .select_related("item", "related_season")
+            .order_by(F("end_date").desc(nulls_last=True), "-created_at")
+            .first()
+        )
+        if target is None:
+            return HttpResponse("Episode not found", status=404)
+        episode_item = target.item
+        start_date, end_date, created_at = (
+            target.start_date,
+            target.end_date,
+            target.created_at,
+        )
+        related_season.unwatch(episode_number)
+        history_day_key = history_cache.history_day_key(end_date or start_date or created_at)
+        if history_day_key:
+            history_cache.invalidate_history_days(
+                request.user.id,
+                day_keys=[history_day_key],
+                logging_styles=("sessions", "repeats"),
+                reason="episode_toggle",
+                force=True,
+            )
+        episode_history = list(
+            Episode.objects.filter(
+                related_season=related_season,
+                item=episode_item,
+            )
+            .select_related("item", "related_season")
+            .order_by("-end_date", "-created_at")
+        )
+        episode = episode_history[0] if episode_history else target
+        episode.item = episode_item
+        episode.history = episode_history
+        episode.collection_entry = CollectionEntry.objects.filter(
+            item=episode_item,
+            user=request.user,
+        ).select_related("item").first()
+        cache_utils.clear_library_view_caches(
+            related_season.user_id,
+            media_types=(MediaTypes.EPISODE.value,),
+        )
+        message = f"Marked episode {episode_number} unwatched."
+
+    if not request.headers.get("HX-Request"):
+        messages.success(request, message)
+        return helpers.redirect_back(request)
+
+    response = HttpResponse()
+    _write_episode_save_oob(
+        response,
+        request,
+        episode=episode,
+        related_season=related_season,
+        media_id=episode.item.media_id,
+        source=episode.item.source,
+        season_number=episode.item.season_number,
+        episode_number=episode_number,
+        next_path=next_path,
+    )
+    response["HX-Trigger"] = json.dumps(
+        {
+            "closeModal": {},
+            "showToast": {"message": message, "type": "success"},
+        },
+    )
+    response["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response["Pragma"] = "no-cache"
+    response["Expires"] = "0"
+    return response
+
+
 POLL_LOOKBACK_SECONDS = 45  # > poll interval, tolerates jitter/delay
 POLL_MAX_GAP_SECONDS = 24 * 60 * 60  # hidden-tab catch-up cap
 
@@ -1577,7 +1869,13 @@ def episode_history_poll(request, season_id):
             .select_related("item")
             .first()
         )
+        _attach_episode_route_attrs(episode)
 
+        poll_return_url = (
+            request.META.get("HTTP_HX_CURRENT_URL")
+            or request.GET.get("return_url")
+            or ""
+        )
         for target_suffix in ("", "-list"):
             response.write(
                 render_to_string(
@@ -1586,6 +1884,8 @@ def episode_history_poll(request, season_id):
                         "episode": episode,
                         "target_suffix": target_suffix,
                         "track_button_oob": True,
+                        "detail_return_url": poll_return_url,
+                        "request": request,
                     },
                     request=request,
                 ),
@@ -1608,18 +1908,24 @@ def episode_history_poll(request, season_id):
                 request=request,
             ),
         )
+        response.write(
+            render_to_string(
+                "app/components/episode_artwork_badges.html",
+                {
+                    "episode": episode,
+                    "user": request.user,
+                    "artwork_badges_id": f"episode-artwork-badges-{item_id}",
+                    "artwork_badges_oob": True,
+                    "artwork_badges_position": "top-left",
+                    "public_view": False,
+                },
+                request=request,
+            ),
+        )
 
     response.write(_render_season_progress_oob(related_season))
     response["HX-Trigger-After-Swap"] = json.dumps(
-        {
-            "detail-progress-updated": {
-                "id": related_season.id,
-                "tv_id": related_season.related_tv_id,
-                "completed": related_season.completed_episode_count,
-                "watched_once": len(related_season.watched_once_numbers),
-                "rewatching": related_season.is_rewatching,
-            },
-        },
+        {"detail-progress-updated": _episode_progress_event(related_season)},
     )
     response.write(
         _render_track_action_oob(

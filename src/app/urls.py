@@ -296,6 +296,7 @@ urlpatterns = [
     path("media_rewatch", views.media_rewatch, name="media_rewatch"),
     path("retry", views.retry_startup_check, name="retry_startup_check"),
     path("episode_save", views.episode_save, name="episode_save"),
+    path("episode_toggle", views.episode_toggle, name="episode_toggle"),
     path("episode_drop", views.episode_drop, name="episode_drop"),
     path("episode_bulk_save", views.episode_bulk_save, name="episode_bulk_save"),
     path(

@@ -1,24 +1,53 @@
-
 {% load i18n %}
 {% load app_tags %}
 
 {# Hero variant of the episode track button used on the standalone episode page. The wrapper id is keyed on the stable source/media/season/episode identifiers (NOT episode.item.id) so that episode_save can target it with an OOB swap even on the very first watch, when no episode Item exists yet. The enclosing x-data="{ trackOpen: false }" scope and the track modal live in the parent template, so only this button is replaced on swap. #}
-{# Once a watch exists the button edits it (instance_id) instead of stacking another one, so status/start date/notes prefill and Delete is usable. "Save as new entry" records a rewatch directly. #}
+{% episode_row_history episode as visible %}
+{% with next_url=track_return_url|default:request.path %}
 <div id="episode-track-button-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"
+     class="flex w-full items-center gap-2 sm:w-auto"
      {% if track_button_oob %}hx-swap-oob="true"{% endif %}>
+  <form method="post"
+        action="{% url 'episode_toggle' %}?next={{ next_url|urlencode }}"
+        hx-post="{% url 'episode_toggle' %}?next={{ next_url|urlencode }}"
+        hx-swap="none"
+        hx-disabled-elt="find button"
+        class="m-0">
+    {% csrf_token %}
+    <input type="hidden" name="media_id" value="{{ media_id }}">
+    <input type="hidden" name="source" value="{{ source }}">
+    <input type="hidden" name="season_number" value="{{ season_number }}">
+    <input type="hidden" name="episode_number" value="{{ episode_number }}">
+    {% if episode.item.library_media_type %}<input type="hidden" name="library_media_type" value="{{ episode.item.library_media_type }}">
+    {% elif parent_media_type == "anime" %}<input type="hidden" name="library_media_type" value="anime">{% endif %}
+    <input type="hidden" name="action" value="{% if visible.active %}unwatch{% else %}watch{% endif %}">
+    <input type="hidden" name="watch_operation_id" value="{% watch_operation_id %}">
+    <button type="submit"
+            data-episode-quick-toggle
+            data-episode-quick-action="{% if visible.active %}unwatch{% else %}watch{% endif %}"
+            title="{% if visible.active %}{% translate 'Mark unwatched' %}{% else %}{% translate 'Mark watched' %}{% endif %}"
+            aria-label="{% if visible.active %}{% translate 'Mark unwatched' %}{% else %}{% translate 'Mark watched' %}{% endif %}"
+            class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if visible.active %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
+      {% if visible.active %}
+        {% include "app/icons/eye.svg" with classes="w-5 h-5 shrink-0" %}
+        <span class="font-medium">{% translate "Watched" %}</span>
+      {% else %}
+        {% include "app/icons/eye-closed.svg" with classes="w-5 h-5 shrink-0" %}
+        <span class="font-medium">{% translate "Mark Watched" %}</span>
+      {% endif %}
+    </button>
+  </form>
   <button type="button"
           hx-get="{% url 'track_modal' source=source media_type='episode' media_id=media_id season_number=season_number %}"
-          hx-vals='{"return_url": "{{ track_return_url|default:request.path|urlencode }}", "episode_number": "{{ episode_number }}", {% if episode.history %}"instance_id": "{{ episode.history.0.id }}"{% else %}"is_create": "1"{% endif %}}'
+          data-children-action="track"
+          hx-vals='{"return_url": "{{ next_url|urlencode }}", "episode_number": "{{ episode_number }}", {% if episode.history %}"instance_id": "{{ episode.history.0.id }}"{% else %}"is_create": "1"{% endif %}}'
           hx-target="#episode-track-modal-{{ source }}-{{ media_id }}-{{ season_number }}-{{ episode_number }}"
           hx-trigger="click"
           @click="trackOpen = true"
-          class="inline-flex w-full items-center justify-center gap-3 rounded-xl px-5 py-3 text-white shadow-sm transition duration-300 cursor-pointer sm:w-auto {% if episode.history %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-gray-600 hover:bg-gray-700{% endif %}">
-    {% if episode.history %}
-      {% include "app/icons/eye.svg" with classes="w-5 h-5 shrink-0" %}
-      <span class="font-medium">{% translate "Watched" %}</span>
-    {% else %}
-      {% include "app/icons/eye-closed.svg" with classes="w-5 h-5 shrink-0" %}
-      <span class="font-medium">{% translate "Mark Watched" %}</span>
-    {% endif %}
+          title="{% translate 'Episode options' %}"
+          aria-label="{% translate 'Episode options' %}"
+          class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors duration-200 hover:bg-[var(--color-surface-muted)] cursor-pointer">
+    {% include "app/icons/ellipsis.svg" with classes="w-4 h-4" %}
   </button>
 </div>
+{% endwith %}

@@ -190,8 +190,17 @@ function Adapter({ host, props }) {
   useEffect(() => {
     const updated = event => {
       const detail = event.detail || {};
-      const sameShow = Number(detail.tv_id) === Number(props.control?.tvId);
-      const sameSeason = props.control?.mediaType === 'season' && Number(detail.id) === Number(props.control?.instanceId);
+      const isSeason = props.control?.mediaType === 'season';
+      const sameSeason = isSeason && Number(detail.id) === Number(props.control?.instanceId);
+      const sameShow = !isSeason && Number(detail.tv_id) === Number(props.control?.instanceId);
+      const next = isSeason ? (sameSeason ? detail.season : null) : (sameShow ? detail.tv : null);
+      if (next && next.percent != null) {
+        setCard(current => ({
+          ...current,
+          percent: next.percent,
+          caughtUp: next.caught_up != null ? Boolean(next.caught_up) : current.caughtUp,
+        }));
+      }
       if (!sameShow && !sameSeason) return;
       if (open) load();
     };

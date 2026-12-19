@@ -5,7 +5,8 @@
 
 <div class="flex items-center space-x-2 shrink-0">
   {% if track_button_variant == "episode" %}
-    <div x-data="{ trackOpen: false }">
+    {% component_id 'track' episode as episode_track_modal_id %}
+    <div x-data="{ trackOpen: false }" class="flex items-center gap-1">
       {% include "app/components/detail_episode_track_button.html" with episode=episode detail_return_url=detail_return_url request=request track_button_oob=False only %}
       <template x-teleport="body">
       <div x-show="trackOpen"
@@ -16,7 +17,7 @@
         <div class="modal-max-height overflow-y-auto px-4 md:px-0 relative z-60 w-full"
              style="width: min(96vw, 72rem);"
              @click.stop>
-          <div id="{% component_id 'track' episode %}"></div>
+          <div id="{{ episode_track_modal_id }}"></div>
         </div>
       </div>
       </template>

@@ -1,0 +1,4 @@
+{% load app_tags %}
+{% episode_artwork_rating episode user as artwork_rating %}
+{% episode_has_notes episode as artwork_has_notes %}
+{% include "app/components/artwork_badges.html" with artwork_badges_id=artwork_badges_id artwork_badges_oob=artwork_badges_oob artwork_badges_position=artwork_badges_position artwork_rating=artwork_rating artwork_has_notes=artwork_has_notes only %}

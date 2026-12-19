@@ -739,6 +739,91 @@ def score_display(score, user):
     return formatted if formatted is not None else score
 
 
+@register.simple_tag
+def artwork_rating_label(user, score, media_type=None):
+    """Format a user's rating for an artwork badge, respecting visibility."""
+    if score is None or not getattr(user, "ratings_enabled", False):
+        return ""
+    if media_type is not None:
+        from users.card_metadata import hides_zero_rating, shows_score
+
+        if not shows_score(user, media_type):
+            return ""
+        try:
+            if hides_zero_rating(user, media_type) and float(score) <= 0:
+                return ""
+        except (TypeError, ValueError):
+            pass
+    return str(score_display(score, user))
+
+
+@register.simple_tag
+def notes_present(instances=None, current_instance=None):
+    """Return whether any of the user's entries carries non-blank notes."""
+    values = list(instances or []) if isinstance(instances, (list, tuple)) else []
+    if current_instance is not None:
+        values.append(current_instance)
+    for entry in values:
+        if entry is None:
+            continue
+        notes = entry.get("notes") if isinstance(entry, dict) else getattr(entry, "notes", "")
+        if isinstance(notes, str) and notes.strip():
+            return True
+        for key in ("all_history", "history"):
+            history = entry.get(key) if isinstance(entry, dict) else getattr(entry, key, None)
+            if not isinstance(history, (list, tuple)):
+                continue
+            for play in history:
+                play_notes = play.get("notes") if isinstance(play, dict) else getattr(play, "notes", "")
+                if isinstance(play_notes, str) and play_notes.strip():
+                    return True
+    return False
+
+
+@register.simple_tag
+def episode_artwork_rating(episode, user):
+    """Return an episode's rating label for its artwork badge."""
+    if episode is None or not getattr(user, "ratings_enabled", False):
+        return ""
+    score = None
+    for play in rating_plays(episode):
+        candidate = play.get("score") if isinstance(play, dict) else getattr(play, "score", None)
+        if candidate is not None:
+            score = candidate
+            break
+    if score is None:
+        score = episode.get("unwatched_score") if isinstance(episode, dict) else getattr(episode, "unwatched_score", None)
+    if score is None and not isinstance(episode, dict):
+        score = getattr(episode, "score", None)
+    if score is None:
+        return ""
+    from users.card_metadata import hides_zero_rating, shows_score
+
+    if not shows_score(user, MediaTypes.EPISODE.value):
+        return ""
+    try:
+        if hides_zero_rating(user, MediaTypes.EPISODE.value) and float(score) <= 0:
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(score_display(score, user))
+
+
+@register.simple_tag
+def episode_has_notes(episode):
+    """Return whether an episode has any note on its plays or rating row."""
+    if episode is None:
+        return False
+    for key in ("all_history", "history"):
+        history = episode.get(key) if isinstance(episode, dict) else getattr(episode, key, None)
+        for play in history or []:
+            notes = play.get("notes") if isinstance(play, dict) else getattr(play, "notes", "")
+            if isinstance(notes, str) and notes.strip():
+                return True
+    notes = episode.get("notes") if isinstance(episode, dict) else getattr(episode, "notes", "")
+    return isinstance(notes, str) and bool(notes.strip())
+
+
 @register.filter
 def match_percent(value):
     """Convert a 0-1 match score into a clamped integer percentage."""

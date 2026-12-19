@@ -2,10 +2,11 @@
 <div id="detail-progress-card-slot-{{ media_type }}-{{ media.media_id }}-{{ media.source }}"
      class="detail-progress-card-slot"
      {% if progress_card_slot_oob %}hx-swap-oob="outerHTML"{% endif %}>
-  {% if not public_view and current_instance and current_instance.watched_once_percentage is not None %}
+  {% if not public_view and current_instance %}
     {% detail_progress current_instance as progress_display %}
     {% detail_progress_card current_instance media_type as progress_card %}
     {% if media_type == 'season' %}{% url 'season_progress_breakdown' current_instance.id as progress_url %}{% else %}{% url 'tv_progress_breakdown' current_instance.id as progress_url %}{% endif %}
+    {% if progress_display.percent is not None or current_instance.watched_once_percentage is not None %}
     {% with card_props_id="progress-detail-"|add:media_type|add:"-"|add:media.media_id|add:"-"|add:media.source %}
       {{ progress_card|json_script:card_props_id }}
       <div data-progress-detail-root data-props-id="{{ card_props_id }}"></div>
@@ -130,5 +131,6 @@
         </div>
       </template>
     </div>
+    {% endif %}
   {% endif %}
 </div>

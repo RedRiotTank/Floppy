@@ -37,8 +37,13 @@
         {# Phones get the compact header, or the backdrop hero once the carousel fragment brings one (reserved up front for movies and TV so the page does not jump); md+ gets the two-row carousel layout. See .detail-carousel-grid in input.css. #}
         <div class="detail-carousel-grid{% if not initial_carousel and media_type != MediaTypes.GAME.value %} detail-hero-pending{% endif %}">
           {% if initial_carousel.hero.url or not initial_carousel and media_type != MediaTypes.GAME.value %}<script>if (matchMedia('(max-width: 767px)').matches) { const grid = document.currentScript.parentElement; grid.classList.add('detail-hero-waiting'); setTimeout(() => grid.classList.remove('detail-hero-waiting', 'detail-hero-pending'), 2500); }</script>{% endif %}
-          <div class="detail-carousel-grid__poster w-full max-w-[250px] mx-auto md:mx-0"
+          <div class="detail-carousel-grid__poster relative w-full max-w-[250px] mx-auto md:mx-0"
                x-data="{ posterEditOpen: false }">
+            {% if not public_view and current_instance %}
+              {% artwork_rating_label user current_instance.score media_type as poster_rating %}
+              {% notes_present user_medias current_instance as poster_has_notes %}
+              {% include "app/components/artwork_badges.html" with artwork_rating=poster_rating artwork_has_notes=poster_has_notes artwork_badges_position="bottom-left" only %}
+            {% endif %}
             {% if media_type == MediaTypes.VIDEO.value %}
               <img data-media-artwork alt="{{ media|display_title:user }}" class="md:hidden w-full rounded-lg shadow-lg object-cover {% if match_item and not public_view %}cursor-pointer{% endif %}" src="{{ media.image|image_url }}" {% if match_item and not public_view %}@click="posterEditOpen = true"{% endif %}>
               <div id="video-channel-avatar" class="video-channel-avatar hidden md:flex" aria-label="{% translate 'Channel artwork' %}">
@@ -80,8 +85,13 @@
         </div>
       {% else %}
         <div class="detail-flat-top flex flex-col md:flex-row gap-8 md:gap-10 mb-2 md:mb-8">
-          <div class="detail-flat-top__poster w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0"
+          <div class="detail-flat-top__poster relative w-full md:w-1/4 max-w-[250px] mx-auto md:mx-0"
                x-data="{ posterEditOpen: false }">
+            {% if not public_view and current_instance %}
+              {% artwork_rating_label user current_instance.score media_type as poster_rating %}
+              {% notes_present user_medias current_instance as poster_has_notes %}
+              {% include "app/components/artwork_badges.html" with artwork_rating=poster_rating artwork_has_notes=poster_has_notes artwork_badges_position="bottom-left" only %}
+            {% endif %}
             <img data-media-artwork alt="{{ media|display_title:user }}"
                  class="w-full rounded-lg shadow-lg bg-[var(--color-surface)] object-cover {% if match_item and not public_view %}cursor-pointer{% endif %}"
                  src="{{ media.image|image_url }}"

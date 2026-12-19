@@ -9330,8 +9330,6 @@ class MediaDetailsViewTests(TestCase):
                 "total_episodes": 2,
             },
         )
-        self.assertContains(response, "COLLECTED EPISODES")
-        self.assertContains(response, "2/2")
 
     @patch("app.providers.services.get_media_metadata")
     @patch("app.providers.tmdb.process_episodes")
@@ -11750,10 +11748,6 @@ class MediaDetailsViewTests(TestCase):
                 "total_episodes": 2,
             },
         )
-        self.assertContains(response, "COLLECTED SEASONS")
-        self.assertContains(response, "1/1")
-        self.assertContains(response, "COLLECTED EPISODES")
-        self.assertContains(response, "2/2")
 
     @patch("app.providers.services.get_media_metadata")
     def test_tv_media_details_count_collected_season_as_collected_show_episodes(
@@ -11864,10 +11858,6 @@ class MediaDetailsViewTests(TestCase):
                 "total_episodes": 3,
             },
         )
-        self.assertContains(response, "COLLECTED SEASONS")
-        self.assertContains(response, "1/2")
-        self.assertContains(response, "COLLECTED EPISODES")
-        self.assertContains(response, "2/3")
 
     @patch("app.providers.services.get_media_metadata")
     def test_anime_media_details_collection_stats_ignore_episode_list_payload(
@@ -11928,8 +11918,6 @@ class MediaDetailsViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["collection_stats"]["total_episodes"], 3)
-        self.assertContains(response, "COLLECTED EPISODES")
-        self.assertContains(response, "0/3")
         self.assertNotContains(response, "&#x27;media_id&#x27;")
 
     @patch("app.providers.services.get_media_metadata")

@@ -322,6 +322,7 @@ from app.save_views import (
     episode_drop,
     episode_history_poll,
     episode_save,
+    episode_toggle,
     media_delete,
     media_rewatch,
     media_save,
@@ -1276,6 +1277,9 @@ def episode_details(
         "source": source,
         "season_number": season_number,
         "episode_number": episode_number,
+        "episode_artwork_badges_id": (
+            f"episode-artwork-badges-{source}-{media_id}-{season_number}-{episode_number}"
+        ),
         "show_title": tv_with_seasons_metadata.get("title") or title,
         "season_title": season_metadata.get("season_title")
         or f"Season {season_number}",
@@ -2232,6 +2236,7 @@ __all__ = [
     "episode_drop",
     "episode_history_poll",
     "episode_save",
+    "episode_toggle",
     "exception_summary",
     "favorite_toggle",
     "formats",

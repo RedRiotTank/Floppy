@@ -1,0 +1,23 @@
+{% load i18n %}
+{% if artwork_badges_oob or artwork_rating or artwork_has_notes %}
+<div {% if artwork_badges_id %}id="{{ artwork_badges_id }}"{% endif %}
+     {% if artwork_badges_oob %}hx-swap-oob="true"{% endif %}
+     class="artwork-overlay-badges artwork-overlay-badges--{{ artwork_badges_position|default:'top-left' }}">
+  {% if artwork_rating %}
+    <span class="artwork-badge"
+          title="{% blocktranslate trimmed with value_1=artwork_rating %}Your rating: {{ value_1 }}{% endblocktranslate %}"
+          aria-label="{% blocktranslate trimmed with value_1=artwork_rating %}Your rating: {{ value_1 }}{% endblocktranslate %}">
+      {% include "app/icons/star.svg" with classes="" %}
+      <span>{{ artwork_rating }}</span>
+    </span>
+  {% endif %}
+  {% if artwork_has_notes %}
+    <span class="artwork-badge artwork-badge--notes"
+          title="{% translate 'Has notes' %}"
+          role="img"
+          aria-label="{% translate 'Has notes' %}">
+      {% include "app/icons/page.svg" with classes="" %}
+    </span>
+  {% endif %}
+</div>
+{% endif %}

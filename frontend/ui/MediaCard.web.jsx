@@ -255,7 +255,7 @@ function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
     const radius = model.artworkShape === 'round' ? '50%' : '6px';
     return <div className="flex items-center gap-2.5" style={{ padding: '4px 0' }}>
       {model.rank != null && <span className="text-sm font-medium text-[var(--color-text-muted)]" style={{ width: 16 }}>{model.rank}</span>}
-      <a href={model.href} className="shrink-0" {...{ 'hx-boost': 'true' }}>
+      <a href={model.href} className="relative shrink-0" {...{ 'hx-boost': 'true' }}>
         <img data-media-artwork="" loading="lazy" decoding="sync" alt={model.title} src={model.image.src}
           className="object-cover bg-[var(--color-surface-alt)]" style={{ width: 40, height: 40, borderRadius: radius }} />
       </a>
@@ -271,6 +271,14 @@ function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
         <img data-media-artwork="" loading="lazy" decoding="sync" alt={model.title}
           className="w-16 h-24 object-cover rounded shadow-md bg-[var(--color-surface-alt)]" src={model.image.src} />
       </a>
+      {model.artworkOverlays?.rating && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
+        title={model.artworkOverlays.rating.title} aria-label={model.artworkOverlays.rating.title}>
+        <span className="artwork-badge"><span>{model.artworkOverlays.rating.label}</span></span>
+      </span>}
+      {model.artworkOverlays?.notes && <span className="artwork-overlay-badges artwork-overlay-badges--bottom-right"
+        title={model.artworkOverlays.notes.title} role="img" aria-label={model.artworkOverlays.notes.title}>
+        <span className="artwork-badge artwork-badge--notes" />
+      </span>}
     </div>
     <div className="flex-1 min-w-0">
       <div className="flex items-start justify-between gap-4">
@@ -730,6 +738,30 @@ export const MediaCard = React.memo(function MediaCard({
             return chip && <CardStatusChip chip={chip} />;
           })()}</div>}</div>
       {(model.cornerChips || []).map((chip) => <CornerChip key={chip.kind} chip={chip} labels={copy} />)}
+      {model.artworkOverlays?.rating && <span
+        className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
+        title={model.artworkOverlays.rating.title}
+        aria-label={model.artworkOverlays.rating.title}>
+        <span className="artwork-badge">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+          </svg>
+          <span>{model.artworkOverlays.rating.label}</span>
+        </span>
+      </span>}
+      {model.artworkOverlays?.notes && <span
+        className="artwork-overlay-badges artwork-overlay-badges--bottom-right"
+        title={model.artworkOverlays.notes.title}
+        role="img"
+        aria-label={model.artworkOverlays.notes.title}>
+        <span className="artwork-badge artwork-badge--notes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+            <path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />
+          </svg>
+        </span>
+      </span>}
       {bar && <div className={`media-card-progress-bar absolute bottom-0 left-0 right-0 h-1 bg-gray-900/60 z-20${bar.dormant ? ' media-card-progress-dormant' : ''}`}>
         <div className={`h-full ${bar.paused ? 'bg-indigo-500/40' : 'bg-indigo-500'} transition-[width] duration-300 ease-out`}
           style={{ width: `${bar.percent}%` }} />

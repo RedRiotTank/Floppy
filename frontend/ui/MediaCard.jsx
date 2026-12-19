@@ -469,6 +469,21 @@ const MediaCardBody = React.memo(function MediaCardBody({
           ? <MediaTypeChip chip={model.statusChip} palette={colors} />
           : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
         {cornerChips(true)}
+        <View pointerEvents="none" style={styles.artworkOverlays}>
+          {model.artworkOverlays?.rating ? <View
+            accessible
+            accessibilityLabel={model.artworkOverlays.rating.title}
+            style={[styles.artworkOverlayBadge, styles.artworkOverlayRating, { backgroundColor: colors.chipBackground }]}>
+            <Star size={11} color={colors.star} />
+            <Text style={[styles.artworkOverlayRatingText, { color: colors.star }]}>{model.artworkOverlays.rating.label}</Text>
+          </View> : null}
+          {model.artworkOverlays?.notes ? <View
+            accessible
+            accessibilityLabel={model.artworkOverlays.notes.title}
+            style={[styles.artworkOverlayBadge, styles.artworkOverlayNotes, { backgroundColor: colors.chipBackground }]}>
+            <Text style={[styles.artworkOverlayNotesMark, { color: '#7dd3fc' }]}>✎</Text>
+          </View> : null}
+        </View>
       </View>
       {model.density === 'compact' ? null : <View style={styles.bodyStack}>
         <CardScrim style={styles.scrim} />
@@ -527,6 +542,12 @@ export const MediaCard = React.memo(function MediaCard(props) {
 });
 
 const styles = StyleSheet.create({
+  artworkOverlays: { position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 20, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  artworkOverlayBadge: { flexDirection: 'row', alignItems: 'center', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3, gap: 3 },
+  artworkOverlayRating: { alignSelf: 'flex-start' },
+  artworkOverlayRatingText: { fontSize: 11, fontWeight: '700' },
+  artworkOverlayNotes: { width: 20, height: 20, paddingHorizontal: 0, justifyContent: 'center', alignSelf: 'flex-end' },
+  artworkOverlayNotesMark: { fontSize: 11, fontWeight: '700' },
   card: { position: 'relative', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   artworkWrap: { position: 'relative' },
   artworkStage: { position: 'relative' },

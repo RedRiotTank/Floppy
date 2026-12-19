@@ -25,6 +25,9 @@
           {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5 text-[var(--color-text)]" %}
         </div>
       {% endif %}
+      {% if not public_view|default:False %}
+        {% include "app/components/episode_artwork_badges.html" with episode=episode user=user artwork_badges_position="bottom-right" only %}
+      {% endif %}
     </div>
 
     {# Text content #}
