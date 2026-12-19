@@ -95,6 +95,47 @@ def editorial_collection_import(request):
 
 @login_required
 @require_POST
+def editorial_collection_refresh(request):
+    """Refresh one editorial collection from its Whakoom source."""
+    collection_id = (request.POST.get("collection_id") or "").strip()
+    if not collection_id.isdigit():
+        messages.error(request, _("Colección no válida."))
+        return _redirect_safe(request, reverse("editorial_collections"))
+    collection = get_object_or_404(EditorialCollection, pk=int(collection_id))
+    try:
+        result = collections.refresh_editorial_collection(
+            collection,
+            request.user,
+        )
+    except Exception as error:  # noqa: BLE001 - show provider error, keep data
+        messages.error(
+            request,
+            _("No se pudo actualizar la colección: %(error)s") % {"error": error},
+        )
+    else:
+        updated = result["collection"]
+        new_issues = result.get("new_issues", 0)
+        messages.success(
+            request,
+            _(
+                "Colección actualizada: %(title)s (%(total)s tomos"
+                "%(new)s)."
+            )
+            % {
+                "title": updated.title,
+                "total": updated.issues.count(),
+                "new": (
+                    _(", %(count)s nuevos") % {"count": new_issues}
+                    if new_issues
+                    else ""
+                ),
+            },
+        )
+    return _redirect_back_safe(request)
+
+
+@login_required
+@require_POST
 def editorial_collection_assign(request):
     """Attach or detach one loose item from a collection delivery slot."""
     item_id = (request.POST.get("item_id") or "").strip()

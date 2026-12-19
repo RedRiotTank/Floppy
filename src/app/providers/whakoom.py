@@ -213,6 +213,12 @@ def parse_edition_page(html, url):
     elif total_issues and len(issues) < total_issues:
         todos_url = canonical_url.rstrip("/") + "/todos"
 
+    status = ""
+    if re.search(r"\bEn curso\b", page_text, re.IGNORECASE):
+        status = "ongoing"
+    elif re.search(r"\bTerminada\b", page_text, re.IGNORECASE):
+        status = "completed"
+
     first_image = next((issue["image"] for issue in issues if issue["image"]), "")
     return {
         "source": "whakoom",
@@ -229,10 +235,12 @@ def parse_edition_page(html, url):
         "description": description,
         "image": first_image,
         "issues": issues,
+        "status": status,
         "todos_url": todos_url,
         "metadata": {
             "whakoom_edition_id": edition_id,
             "whakoom_slug": edition_slug,
+            "status": status,
         },
     }
 

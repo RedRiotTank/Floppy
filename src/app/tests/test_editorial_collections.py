@@ -476,6 +476,188 @@ class EditorialCollectionServiceTests(TestCase):
         self.assertEqual(fourth.image, "https://www.tebeosfera.com/4.jpg")
         self.assertFalse(third.metadata["whakoom"]["placeholder"])
 
+    def test_refresh_adds_new_issues_and_preserves_existing_ownership(self):
+        first = {
+            "source": "whakoom",
+            "source_id": "500",
+            "source_url": "https://www.whakoom.com/ediciones/500/x",
+            "title": "Ongoing Line (2024-)",
+            "publisher": "Panini Comics",
+            "start_year": 2024,
+            "total_issues": 2,
+            "issues": [
+                {
+                    "source": "whakoom",
+                    "source_id": f"x:{number}",
+                    "number": str(number),
+                    "title": f"Tomo {number}",
+                    "image": f"https://example.com/{number}.jpg",
+                    "source_url": "",
+                }
+                for number in (1, 2)
+            ],
+        }
+        second = {
+            **first,
+            "total_issues": 3,
+            "issues": [
+                *first["issues"],
+                {
+                    "source": "whakoom",
+                    "source_id": "x:3",
+                    "number": "3",
+                    "title": "Tomo 3",
+                    "image": "https://example.com/3.jpg",
+                    "source_url": "",
+                },
+            ],
+        }
+        with patch("app.providers.whakoom.fetch_edition", return_value=first):
+            result = editorial_collections.import_whakoom_collection(self.user, "500")
+        collection = result["collection"]
+        issue_one = collection.issues.get(number="1")
+        ComicIssueOwnership.objects.create(
+            user=self.user,
+            comic_item=collection.item,
+            collection_issue=issue_one,
+            issue_media_id=issue_one.ownership_key,
+            physical_owned=True,
+        )
+        self.assertIsNotNone(collection.last_synced_at)
+
+        with patch("app.providers.whakoom.fetch_edition", return_value=second):
+            refreshed = editorial_collections.refresh_editorial_collection(
+                collection,
+                self.user,
+            )
+        collection.refresh_from_db()
+        self.assertEqual(refreshed["new_issues"], 1)
+        self.assertEqual(collection.issues.count(), 3)
+        self.assertEqual(collection.total_issues, 3)
+        self.assertTrue(collection.issues.filter(number="3", title="Tomo 3").exists())
+        self.assertTrue(
+            ComicIssueOwnership.objects.filter(
+                user=self.user,
+                collection_issue=issue_one,
+                physical_owned=True,
+            ).exists(),
+        )
+
+    def test_refresh_does_not_overwrite_existing_issues_when_enrichment_fails(self):
+        first = {
+            "source": "whakoom",
+            "source_id": "501",
+            "source_url": "https://www.whakoom.com/ediciones/501/x",
+            "title": "Partially Public Line (2024-)",
+            "publisher": "Panini Comics",
+            "start_year": 2024,
+            "total_issues": 3,
+            "issues": [
+                {
+                    "source": "whakoom",
+                    "source_id": "x:1",
+                    "number": "1",
+                    "title": "Tomo 1",
+                    "image": "https://example.com/1.jpg",
+                    "source_url": "",
+                },
+            ],
+        }
+        rows = [
+            {
+                "media_id": f"partially_public_line_2024_panini_{number}",
+                "title": f"PARTIALLY PUBLIC LINE (2024, PANINI) {number} : REAL {number}",
+                "image": f"https://www.tebeosfera.com/{number}.jpg",
+            }
+            for number in (1, 2, 3)
+        ]
+        with (
+            patch("app.providers.whakoom.fetch_edition", return_value=first),
+            patch("app.providers.tebeosfera._search_rows", return_value=(rows, 3)),
+        ):
+            collection = editorial_collections.import_whakoom_collection(
+                self.user,
+                "501",
+            )["collection"]
+        self.assertEqual(collection.issues.get(number="2").title, "Real 2")
+        second = {**first, "total_issues": 4}
+        with (
+            patch("app.providers.whakoom.fetch_edition", return_value=second),
+            patch(
+                "app.providers.tebeosfera._search_rows",
+                return_value=([], 0),
+            ),
+        ):
+            editorial_collections.refresh_editorial_collection(
+                collection,
+                self.user,
+            )
+        collection.refresh_from_db()
+        issue_two = collection.issues.get(number="2")
+        self.assertEqual(issue_two.title, "Real 2")
+        self.assertEqual(issue_two.image, "https://www.tebeosfera.com/2.jpg")
+        self.assertTrue(
+            collection.issues.get(number="4").metadata["whakoom"]["placeholder"],
+        )
+
+    def test_refresh_error_is_recorded_on_collection(self):
+        collection = editorial_collections.find_or_create_collection(
+            title="Broken Line",
+            source="whakoom",
+            source_id="999",
+            source_url="https://www.whakoom.com/ediciones/999/x",
+        )
+        with patch(
+            "app.providers.whakoom.fetch_edition",
+            side_effect=RuntimeError("network down"),
+        ):
+            with self.assertRaises(RuntimeError):
+                editorial_collections.refresh_editorial_collection(
+                    collection,
+                    self.user,
+                )
+        collection.refresh_from_db()
+        self.assertIn("network down", collection.sync_error)
+
+    def test_refresh_due_collections_skips_recent_and_updates_old(self):
+        from django.utils import timezone
+
+        old = editorial_collections.find_or_create_collection(
+            title="Old Line",
+            source="whakoom",
+            source_id="700",
+            source_url="https://www.whakoom.com/ediciones/700/x",
+        )
+        recent = editorial_collections.find_or_create_collection(
+            title="Recent Line",
+            source="whakoom",
+            source_id="701",
+            source_url="https://www.whakoom.com/ediciones/701/x",
+        )
+        recent.last_synced_at = timezone.now()
+        recent.save(update_fields=["last_synced_at"])
+        with patch(
+            "app.services.editorial_collections.refresh_editorial_collection",
+            return_value={"new_issues": 2},
+        ) as refresh:
+            stats = editorial_collections.refresh_due_collections()
+        self.assertEqual(stats["refreshed"], 1)
+        self.assertEqual(stats["skipped"], 1)
+        self.assertEqual(stats["new_issues"], 2)
+        self.assertEqual(refresh.call_args.args[0].pk, old.pk)
+
+    def test_refresh_task_runs_due_collections(self):
+        from app.tasks_editorial_collections import (
+            refresh_editorial_collections_task,
+        )
+
+        with patch(
+            "app.services.editorial_collections.refresh_due_collections",
+            return_value={"refreshed": 1, "skipped": 0, "failed": 0, "new_issues": 1},
+        ):
+            result = refresh_editorial_collections_task()
+        self.assertEqual(result["refreshed"], 1)
+
     def test_whakoom_import_marks_owned_when_linked_item_is_collected(self):
         existing = self.loose_item("Daredevil: La caída de Kingpin")
         CollectionEntry.objects.create(user=self.user, item=existing)
@@ -519,6 +701,7 @@ class WhakoomParserTests(TestCase):
       <a href="/publisher/15776/planeta_deagostini_comics_-_forum">Planeta DeAgostini Cómics - Forum</a>
       <div>21 cómics</div>
       <div>Rústica</div>
+      <div>En curso</div>
       <div>Spanish (Spain)</div>
       <a href="/comics/haF7k/libros_grandes_sagas_marvel_1994-1995/1">
         <img src="https://i1.whakoom.com/small/1.jpg">
@@ -545,6 +728,7 @@ class WhakoomParserTests(TestCase):
         self.assertEqual(edition["start_year"], 1994)
         self.assertEqual(edition["end_year"], 1995)
         self.assertEqual(edition["binding"], "Rústica")
+        self.assertEqual(edition["status"], "ongoing")
         self.assertEqual(edition["description"], "Color.")
         self.assertEqual(len(edition["issues"]), 2)
         self.assertEqual(edition["issues"][0]["number"], "1")
@@ -667,6 +851,47 @@ class EditorialCollectionViewsTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(collection.issues.count(), 0)
+
+    def test_refresh_endpoint_updates_collection_and_redirects(self):
+        collection = editorial_collections.find_or_create_collection(
+            title="Ongoing Line",
+            source="whakoom",
+            source_id="800",
+            source_url="https://www.whakoom.com/ediciones/800/x",
+        )
+        with patch(
+            "app.services.editorial_collections.refresh_editorial_collection",
+            return_value={
+                "collection": collection,
+                "new_issues": 1,
+                "imported": 1,
+                "linked": 0,
+                "owned": 0,
+            },
+        ) as refresh:
+            response = self.client.post(
+                reverse("editorial_collection_refresh"),
+                {
+                    "collection_id": collection.pk,
+                    "next": reverse("editorial_collections"),
+                },
+                follow=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        refresh.assert_called_once()
+        self.assertContains(response, "Ongoing Line")
+
+    def test_collections_list_offers_update_for_whakoom_collection(self):
+        collection = editorial_collections.find_or_create_collection(
+            title="Ongoing Line",
+            source="whakoom",
+            source_id="801",
+            source_url="https://www.whakoom.com/ediciones/801/x",
+        )
+        response = self.client.get(reverse("editorial_collections"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, reverse("editorial_collection_refresh"))
+        self.assertContains(response, f'name="collection_id" value="{collection.pk}"')
 
     def test_bulk_assign_endpoint_sets_numbers_and_returns_json(self):
         items = [self.loose_item(f"Tomo {n}") for n in (1, 2)]

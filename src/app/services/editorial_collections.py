@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.urls import reverse
+from django.utils import timezone
 
 from app import identifiers
 from app.models import (
@@ -572,6 +573,17 @@ def collection_summary(collection, user=None):
         "kind": collection.get_kind_display(),
         "href": collection_detail_url(collection),
         "source": collection.source,
+        "can_refresh": bool(
+            collection.source == "whakoom"
+            and (collection.source_url or collection.source_id)
+        ),
+        "status": ((collection.metadata or {}).get("whakoom") or {}).get(
+            "status",
+            "",
+        ),
+        "last_synced_at": collection.last_synced_at,
+        "sync_enabled": collection.sync_enabled,
+        "sync_error": collection.sync_error,
     }
 
 
@@ -1259,6 +1271,15 @@ def import_whakoom_collection(user, url_or_id):
         metadata={"whakoom": parsed.get("metadata") or {}},
         created_by=user if getattr(user, "is_authenticated", False) else None,
     )
+    existing_real_numbers = set()
+    for existing in collection.issues.all():
+        metadata = existing.metadata or {}
+        is_placeholder = bool(
+            (metadata.get("whakoom") or {}).get("placeholder"),
+        ) or str(existing.source_id or "").startswith("placeholder:")
+        if not is_placeholder and existing.number:
+            existing_real_numbers.add(existing.number)
+
     imported = 0
     seen_numbers = set()
     for issue in parsed.get("issues") or []:
@@ -1295,6 +1316,7 @@ def import_whakoom_collection(user, url_or_id):
                 number
                 for number in range(1, parsed_total + 1)
                 if str(number) not in seen_numbers
+                and str(number) not in existing_real_numbers
             ]
             enriched_numbers = _enrich_missing_issues_from_tebeosfera(
                 collection,
@@ -1307,7 +1329,7 @@ def import_whakoom_collection(user, url_or_id):
             )
             seen_numbers.update(str(number) for number in enriched_numbers)
             for number in missing_numbers:
-                if str(number) in seen_numbers:
+                if str(number) in seen_numbers or str(number) in existing_real_numbers:
                     continue
                 upsert_collection_issue(
                     collection,
@@ -1326,7 +1348,11 @@ def import_whakoom_collection(user, url_or_id):
         collection.total_issues or 0,
         current_total,
     )
-    collection.save(update_fields=["total_issues"])
+    collection.last_synced_at = timezone.now()
+    collection.sync_error = ""
+    collection.save(
+        update_fields=["total_issues", "last_synced_at", "sync_error"],
+    )
     ensure_collection_item(collection)
     return {
         "collection": collection,
@@ -1334,6 +1360,69 @@ def import_whakoom_collection(user, url_or_id):
         "linked": len(matches),
         "owned": marked,
     }
+
+
+def refresh_editorial_collection(collection, user=None):
+    """Refresh one collection from its source, preserving ownership and edits."""
+    if collection.source != "whakoom":
+        msg = "Solo las colecciones importadas de Whakoom se pueden actualizar automáticamente."
+        raise ValueError(msg)
+    target = (
+        collection.source_url
+        or (collection.external_ids or {}).get("whakoom_edition")
+        or collection.source_id
+    )
+    if not target:
+        msg = "La colección no tiene una URL o identificador de origen."
+        raise ValueError(msg)
+    before_count = collection.issues.count()
+    try:
+        result = import_whakoom_collection(user, target)
+    except Exception as error:
+        collection.sync_error = str(error)[:1000]
+        collection.save(update_fields=["sync_error"])
+        raise
+    result["new_issues"] = max(
+        result["collection"].issues.count() - before_count,
+        0,
+    )
+    return result
+
+
+def refresh_due_collections(now=None, *, min_interval_hours=6, limit=100):
+    """Refresh enabled Whakoom collections whose last sync is old enough."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(hours=min_interval_hours)
+    stats = {"refreshed": 0, "skipped": 0, "failed": 0, "new_issues": 0}
+    queryset = (
+        EditorialCollection.objects.filter(
+            source="whakoom",
+            sync_enabled=True,
+        )
+        .exclude(source_url="")
+        .order_by("id")
+    )
+    processed = 0
+    for collection in queryset.iterator():
+        if processed >= limit:
+            break
+        if collection.last_synced_at and collection.last_synced_at > cutoff:
+            stats["skipped"] += 1
+            continue
+        processed += 1
+        try:
+            result = refresh_editorial_collection(collection)
+        except Exception:
+            logger.warning(
+                "Editorial collection refresh failed for %s",
+                collection.pk,
+                exc_info=True,
+            )
+            stats["failed"] += 1
+            continue
+        stats["refreshed"] += 1
+        stats["new_issues"] += result.get("new_issues", 0)
+    return stats
 
 
 def bulk_assign_items(

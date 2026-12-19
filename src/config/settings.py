@@ -2343,6 +2343,10 @@ CELERY_BEAT_SCHEDULE = {
         # The task chains batches itself; Beat only recovers a lost chain.
         "schedule": 300,
     },
+    "refresh_editorial_collections": {
+        "task": "Refresh editorial collections",
+        "schedule": crontab(hour=5, minute=45),  # daily, after provider updates
+    },
     "sync_mal_ratings": {
         "task": "Sync MAL ratings from API",
         "schedule": crontab(hour=5, minute=15),  # every day at 5:15 AM

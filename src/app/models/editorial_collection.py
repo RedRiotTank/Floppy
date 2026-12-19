@@ -67,6 +67,9 @@ class EditorialCollection(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    sync_enabled = models.BooleanField(default=True)
+    sync_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

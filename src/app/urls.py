@@ -629,6 +629,11 @@ urlpatterns = [
         name="editorial_collection_assign",
     ),
     path(
+        "collections/editorial/refresh/",
+        editorial_collection_views.editorial_collection_refresh,
+        name="editorial_collection_refresh",
+    ),
+    path(
         "bulk/editorial-collection",
         editorial_collection_views.bulk_editorial_collection_assign,
         name="bulk_editorial_collection_assign",
