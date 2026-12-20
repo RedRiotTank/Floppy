@@ -1,5 +1,6 @@
 """Social profiles, follows, public links, showcase and per-item privacy."""
 
+from datetime import timedelta
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
@@ -11,7 +12,10 @@ from PIL import Image
 
 from app import local_covers
 from app.models import (
+    Book,
+    Game,
     Item,
+    Manga,
     MediaTypes,
     Movie,
     Sources,
@@ -291,7 +295,7 @@ class SocialProfileTests(TestCase):
         profile = self.client.get(
             reverse("user_profile", args=[self.owner.username]),
         )
-        self.assertContains(profile, "First Movie")
+        self.assertNotContains(profile, "First Movie")
         self.assertNotContains(profile, "Public review of First Movie")
         entries = social.build_library_entries(self.owner)
         first = next(
@@ -302,6 +306,261 @@ class SocialProfileTests(TestCase):
         self.assertEqual(first["status_label"], "")
         self.assertEqual(first["score_display"], "")
         self.assertFalse(first["completed"])
+        self.assertEqual(first["review_text"], "")
+        self.assertFalse(first["has_review"])
+
+    def _create_tracker(self, model, media_type, title, **fields):
+        item = Item.objects.create(
+            media_id=f"{media_type}-{title.lower().replace(' ', '-')}",
+            source=Sources.MANUAL.value,
+            media_type=media_type,
+            title=title,
+            image="https://image.tmdb.org/t/p/w500/poster.jpg",
+        )
+        return model.objects.create(item=item, user=self.owner, **fields)
+
+    def test_profile_favourites_currently_and_unified_activity(self):
+        now = timezone.now()
+        ProfileShowcaseItem.objects.create(
+            user=self.owner,
+            media_type="movie",
+            item=self.movies[0],
+            position=0,
+        )
+        self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Current Movie",
+            status=Status.IN_PROGRESS.value,
+        )
+        self._create_tracker(
+            Book,
+            MediaTypes.BOOK.value,
+            "Current Book",
+            status=Status.IN_PROGRESS.value,
+            progress=120,
+        )
+        self._create_tracker(
+            Game,
+            MediaTypes.GAME.value,
+            "Current Game",
+            status=Status.IN_PROGRESS.value,
+            progress=90,
+        )
+        self._create_tracker(
+            Manga,
+            MediaTypes.MANGA.value,
+            "Mixed Manga",
+            status=Status.COMPLETED.value,
+            score=9,
+            end_date=now + timedelta(hours=3),
+            notes="Manga review",
+            review_visibility="public",
+        )
+        self._create_tracker(
+            Book,
+            MediaTypes.BOOK.value,
+            "Mixed Book",
+            status=Status.COMPLETED.value,
+            score=8,
+            end_date=now + timedelta(hours=2),
+        )
+        self._create_tracker(
+            Game,
+            MediaTypes.GAME.value,
+            "Mixed Game",
+            status=Status.COMPLETED.value,
+            score=7,
+            end_date=now + timedelta(hours=1),
+            notes="Game review",
+            review_visibility="public",
+        )
+        self._create_tracker(
+            Manga,
+            MediaTypes.MANGA.value,
+            "Planned Manga",
+            status=Status.PLANNING.value,
+            score=10,
+            notes="Should not be in activity",
+            review_visibility="public",
+        )
+
+        self.client.force_login(self.owner)
+        response = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Favourites")
+        self.assertContains(response, "Currently")
+        self.assertContains(response, "Ratings & Reviews")
+        self.assertContains(response, "See all")
+        currently = response.context["currently_entries"]
+        self.assertEqual(
+            {entry["title"] for entry in currently},
+            {"Current Movie", "Current Book", "Current Game"},
+        )
+        activity = response.context["activity_entries"]
+        self.assertEqual(len(activity), 5)
+        self.assertEqual(
+            [entry["title"] for entry in activity[:3]],
+            ["Mixed Manga", "Mixed Book", "Mixed Game"],
+        )
+        self.assertEqual(
+            {entry["media_type"] for entry in activity},
+            {"movie", "book", "game", "manga"},
+        )
+        self.assertNotIn(
+            "Planned Manga",
+            [entry["title"] for entry in activity],
+        )
+        self.assertEqual(response.context["activity_count"], 8)
+
+        see_all = self.client.get(
+            reverse("profile_completed", args=[self.owner.username]),
+        )
+        self.assertEqual(see_all.status_code, 200)
+        self.assertEqual(len(see_all.context["entries"]), 8)
+        self.assertContains(see_all, "Mixed Manga")
+        self.assertContains(see_all, "Manga review")
+
+    def test_library_sections_are_collapsed_and_grouped_by_status(self):
+        self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Planning Movie",
+            status=Status.PLANNING.value,
+        )
+        self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Paused Movie",
+            status=Status.PAUSED.value,
+        )
+        self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Dropped Movie",
+            status=Status.DROPPED.value,
+        )
+        self.client.force_login(self.owner)
+        response = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        section = next(
+            item
+            for item in response.context["library_sections"]
+            if item["media_type"] == "movie"
+        )
+        groups = {group["value"]: group for group in section["status_groups"]}
+        self.assertEqual(
+            set(groups),
+            {"Completed", "In progress", "Planning", "Paused", "Dropped"},
+        )
+        self.assertEqual(len(groups["Completed"]["entries"]), 5)
+        self.assertEqual(
+            [entry["title"] for entry in groups["Planning"]["entries"]],
+            ["Planning Movie"],
+        )
+        self.assertEqual(
+            [entry["title"] for entry in groups["Paused"]["entries"]],
+            ["Paused Movie"],
+        )
+        self.assertEqual(
+            [entry["title"] for entry in groups["Dropped"]["entries"]],
+            ["Dropped Movie"],
+        )
+        html = response.content.decode()
+        self.assertIn("data-profile-library-root", html)
+        self.assertIn("profile-library-props", html)
+        self.assertNotIn("<details open", html)
+        props = response.context["library_props"]
+        movie_section = next(
+            item
+            for item in props["sections"]
+            if item["mediaType"] == "movie"
+        )
+        completed = next(
+            group
+            for group in movie_section["statuses"]
+            if group["value"] == "Completed"
+        )
+        first = next(
+            entry
+            for entry in completed["entries"]
+            if entry["title"] == "First Movie"
+        )
+        self.assertEqual(first["review"], "Public review of First Movie")
+        self.assertEqual(first["score"], "8.5")
+        self.assertTrue(
+            first["href"].startswith("/details/manual/movie/movie-1/"),
+        )
+        in_progress = next(
+            group
+            for group in movie_section["statuses"]
+            if group["value"] == "In progress"
+        )
+        self.assertEqual(in_progress["entries"], [])
+        self.assertIn("No In Progress items.", in_progress["emptyLabel"])
+        planning = next(
+            group
+            for group in movie_section["statuses"]
+            if group["value"] == "Planning"
+        )
+        self.assertEqual(
+            [entry["title"] for entry in planning["entries"]],
+            ["Planning Movie"],
+        )
+        self.assertEqual(props["labels"]["noRating"], "No rating")
+        self.assertEqual(props["labels"]["openEntry"], "Open entry")
+
+    def test_library_popup_has_no_entry_link_for_anonymous_viewers(self):
+        self.movie_row.review_contains_spoilers = True
+        self.movie_row.save(update_fields=["review_contains_spoilers"])
+        self.client.logout()
+        response = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        html = response.content.decode()
+        self.assertIn("data-profile-library-root", html)
+        props = response.context["library_props"]
+        entries = [
+            entry
+            for section in props["sections"]
+            for group in section["statuses"]
+            for entry in group["entries"]
+        ]
+        self.assertTrue(entries)
+        self.assertTrue(all(entry["href"] == "" for entry in entries))
+        first = next(
+            entry for entry in entries if entry["title"] == "First Movie"
+        )
+        self.assertTrue(first["spoiler"])
+        self.assertEqual(first["review"], "")
+        self.assertIn("This review contains spoilers.", props["labels"]["spoiler"])
+        self.assertNotIn("Public review of First Movie", html)
+
+    def test_private_profile_blocks_completed_activity_page(self):
+        self.owner.profile_visibility = ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.logout()
+        response = self.client.get(
+            reverse("profile_completed", args=[self.owner.username]),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        Follow.objects.create(
+            follower=self.viewer,
+            following=self.owner,
+            status=Follow.Status.ACCEPTED,
+        )
+        self.client.force_login(self.viewer)
+        response = self.client.get(
+            reverse("profile_completed", args=[self.owner.username]),
+        )
+        self.assertEqual(response.status_code, 200)
 
     def test_people_directory_lists_active_users(self):
         self.client.force_login(self.viewer)

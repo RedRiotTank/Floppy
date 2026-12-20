@@ -39,8 +39,19 @@ class ShellTopbarTest(TestCase):
         self.assertTrue(props["showSearch"])
         self.assertTrue(props["themeToggle"])
         self.assertIn("menu", props["labels"])
+        self.assertEqual(
+            props["profile"]["href"],
+            reverse("user_profile", args=[self.user.username]),
+        )
+        self.assertEqual(props["profile"]["initial"], "S")
+        self.assertEqual(props["profile"]["label"], "Your profile")
         self.assertIn("data-global-search-root", html)
         self.assertIn('aria-label="Toggle navigation menu"', html)
+        self.assertIn('aria-label="Your profile"', html)
+        self.assertIn(
+            f'href="{reverse("user_profile", args=[self.user.username])}"',
+            html,
+        )
         self.assertIn("floppy:mobile-menu", html)
 
     def test_public_shell_props_and_sign_in(self):
@@ -53,4 +64,5 @@ class ShellTopbarTest(TestCase):
         self.assertEqual(props["variant"], "public")
         self.assertFalse(props["showMenu"])
         self.assertEqual(props["signIn"]["href"], reverse("account_login"))
+        self.assertIsNone(props["profile"])
         self.assertIn("Sign In", html)

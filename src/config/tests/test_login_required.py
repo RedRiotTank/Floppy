@@ -110,6 +110,7 @@ class LoginRequiredConfigurationTests(TestCase):
             reverse("user_profile", args=[self.user.username]),
             reverse("profile_followers", args=[self.user.username]),
             reverse("profile_following", args=[self.user.username]),
+            reverse("profile_completed", args=[self.user.username]),
         ]:
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)

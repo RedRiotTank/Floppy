@@ -114,7 +114,100 @@ def _status_label(status):
         return str(status)
 
 
-def _entry_payload(user, media_type, row, privacy):
+def _profile_statuses():
+    from app.models import Status
+
+    return [
+        Status.COMPLETED.value,
+        Status.IN_PROGRESS.value,
+        Status.PLANNING.value,
+        Status.PAUSED.value,
+        Status.DROPPED.value,
+    ]
+
+
+def _review_payload(row, *, for_owner, hidden_watched):
+    """Return the review text a profile surface may show for one entry."""
+    from app.models.choices import ReviewVisibility
+    from app.services import reviews as review_service
+
+    empty = {
+        "review_text": "",
+        "review_excerpt": "",
+        "review_spoiler": False,
+        "has_review": False,
+    }
+    if getattr(row, "rating_only", False):
+        return empty
+    raw = (getattr(row, "notes", "") or "").strip()
+    if not raw:
+        return empty
+    if for_owner:
+        return {
+            "review_text": raw,
+            "review_excerpt": review_service.excerpt_text(raw, 240),
+            "review_spoiler": False,
+            "has_review": True,
+        }
+    if hidden_watched:
+        return empty
+    if getattr(row, "review_visibility", ReviewVisibility.PRIVATE) != ReviewVisibility.PUBLIC:
+        return empty
+    if getattr(row, "review_contains_spoilers", False):
+        return {
+            "review_text": "",
+            "review_excerpt": "",
+            "review_spoiler": True,
+            "has_review": True,
+        }
+    return {
+        "review_text": raw,
+        "review_excerpt": review_service.excerpt_text(raw, 240),
+        "review_spoiler": False,
+        "has_review": True,
+    }
+
+
+def _progress_text(row, media_type, item):
+    """Return a compact progress label for an in-progress entry."""
+    raw_progress = getattr(row, "progress", 0) or 0
+    if (
+        not raw_progress
+        and not getattr(row, "played_up_to_seconds", None)
+        and not getattr(row, "last_seen_status", None)
+    ):
+        return ""
+    progress_value = getattr(row, "formatted_progress", None)
+    if progress_value is None:
+        progress_value = raw_progress
+    progress_value = str(progress_value).strip()
+    if not progress_value or progress_value in {"0", "0m", "0 plays"}:
+        return ""
+    if getattr(row, "progress_is_percentage", False):
+        return progress_value
+    max_progress = getattr(row, "max_progress", None)
+    if max_progress is None and media_type == "book":
+        max_progress = getattr(item, "book_max_progress", None)
+    if max_progress is None and media_type in {"tv", "anime"}:
+        max_progress = getattr(item, "provider_episode_count", None)
+    formatted_max = getattr(row, "formatted_max_progress", None)
+    if formatted_max and str(formatted_max) != "None":
+        max_text = str(formatted_max)
+    elif max_progress:
+        max_text = str(max_progress)
+    else:
+        max_text = ""
+    if max_text:
+        return f"{progress_value} / {max_text}"
+    unit = getattr(row, "progress_unit", None)
+    if not unit and media_type in {"tv", "anime"}:
+        unit = "episodes"
+    if unit and unit not in {"minutes", "percentage"}:
+        return f"{progress_value} {unit}"
+    return progress_value
+
+
+def _entry_payload(user, media_type, row, privacy, *, for_owner=False):
     from app.models import Status
 
     item = row.item
@@ -123,7 +216,20 @@ def _entry_payload(user, media_type, row, privacy):
     score = getattr(row, "score", None)
     visible_score = None if hidden_watched else score
     status = getattr(row, "status", "") or ""
+    visible_status = "" if hidden_watched else status
     title = item.get_display_title(user) or item.title
+    review = _review_payload(
+        row,
+        for_owner=for_owner,
+        hidden_watched=hidden_watched,
+    )
+    updated_at = getattr(row, "updated_at", None)
+    completed_at = getattr(row, "end_date", None) or updated_at
+    progressed_at = (
+        getattr(row, "progressed_at", None)
+        or getattr(row, "position_updated_at", None)
+        or updated_at
+    )
     return {
         "item": item,
         "item_id": item.pk,
@@ -132,7 +238,7 @@ def _entry_payload(user, media_type, row, privacy):
         "title": title,
         "image": item.image or "",
         "href": entry_href(item),
-        "status": "" if hidden_watched else status,
+        "status": visible_status,
         "status_label": "" if hidden_watched else _status_label(status),
         "score_value": visible_score,
         "score_display": (
@@ -143,18 +249,17 @@ def _entry_payload(user, media_type, row, privacy):
         "completed": bool(
             not hidden_watched and status == Status.COMPLETED.value,
         ),
+        "progress_text": (
+            _progress_text(row, media_type, item)
+            if visible_status == Status.IN_PROGRESS.value
+            else ""
+        ),
+        **review,
         "hide_in_library": hidden_in_library,
         "hide_watched": hidden_watched,
-        "updated_at": getattr(row, "updated_at", None),
-    }
-
-
-def _privacy_map(user, *, include_all=False):
-    if include_all:
-        return {}
-    return {
-        row.item_id: row
-        for row in ItemPrivacy.objects.filter(user=user)
+        "updated_at": updated_at,
+        "completed_at": completed_at,
+        "progressed_at": progressed_at,
     }
 
 
@@ -162,7 +267,8 @@ def build_library_entries(user, *, for_owner=False):
     """Return profile library entries grouped by category in display order.
 
     For visitors, hidden items are omitted and an item whose watched state is
-    hidden carries no status or score; the owner still sees their own data.
+    hidden carries no status, score or review; the owner still sees their own
+    data.
     """
     models = _profile_models()
     privacy = {
@@ -197,6 +303,7 @@ def build_library_entries(user, *, for_owner=False):
                     media_type,
                     row,
                     privacy_row if not for_owner else None,
+                    for_owner=for_owner,
                 ),
             )
     return grouped
@@ -217,6 +324,79 @@ def grouped_sections(entries_by_type):
             },
         )
     return sections
+
+
+def library_sections(entries_by_type):
+    """Return library categories with entries split by profile status tab."""
+    visible = {
+        media_type: [
+            entry
+            for entry in entries
+            if entry.get("status") and not entry.get("hide_watched")
+        ]
+        for media_type, entries in entries_by_type.items()
+    }
+    sections = grouped_sections(visible)
+    statuses = _profile_statuses()
+    for section in sections:
+        entries = section["entries"]
+        section["status_groups"] = [
+            {
+                "value": status,
+                "label": _status_label(status),
+                "entries": [
+                    entry
+                    for entry in entries
+                    if entry.get("status") == status
+                ],
+            }
+            for status in statuses
+        ]
+    return sections
+
+
+def _entry_sort_time(entry):
+    for key in ("completed_at", "progressed_at", "updated_at"):
+        value = entry.get(key)
+        if value is not None:
+            try:
+                return value.timestamp()
+            except (AttributeError, OSError, ValueError):
+                continue
+    return 0.0
+
+
+def currently_entries(entries_by_type):
+    """Return the visible entries currently in progress, newest activity first."""
+    from app.models import Status
+
+    rows = [
+        entry
+        for entries in entries_by_type.values()
+        for entry in entries
+        if entry.get("status") == Status.IN_PROGRESS.value
+        and not entry.get("hide_watched")
+        and not entry.get("hide_in_library")
+    ]
+    rows.sort(key=_entry_sort_time, reverse=True)
+    return rows
+
+
+def activity_entries(entries_by_type, *, limit=None):
+    """Return completed entries with a visible rating or review, newest first."""
+    rows = [
+        entry
+        for entries in entries_by_type.values()
+        for entry in entries
+        if entry.get("completed")
+        and not entry.get("hide_watched")
+        and not entry.get("hide_in_library")
+        and (entry.get("score_display") or entry.get("has_review"))
+    ]
+    rows.sort(key=_entry_sort_time, reverse=True)
+    if limit is not None:
+        return rows[:limit]
+    return rows
 
 
 def ratings_sections(entries_by_type):

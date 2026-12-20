@@ -72,6 +72,22 @@ function ThemeButton({ light, onPress, label, palette }) {
   </Pressable>;
 }
 
+function ProfileButton({ profile, palette }) {
+  if (!profile?.href) return null;
+  return <Pressable accessibilityRole="link" accessibilityLabel={profile.label}
+    {...profile.platformProps}
+    style={({ pressed, hovered, focused }) => [styles.profileButton, {
+      backgroundColor: pressed || hovered ? palette.surfaceMuted : 'transparent',
+      borderColor: palette.border,
+      borderRadius: 999,
+    }, focused && palette.focusStyle]}>
+    {profile.avatar ? <Image accessible={false} source={{ uri: profile.avatar }}
+      style={styles.profileAvatar} /> : <View aria-hidden style={[styles.profileFallback, {
+        backgroundColor: palette.accentStrong,
+      }]}><Text style={styles.profileInitial}>{profile.initial || '?'}</Text></View>}
+  </Pressable>;
+}
+
 function Logo({ logo, label, palette }) {
   if (logo?.src) {
     return <Image accessible accessibilityLabel={logo.alt || label}
@@ -104,6 +120,7 @@ export function TopBar({
   logo,
   logoText,
   signIn,
+  profile = null,
   light = false,
   onToggleTheme,
   showThemeButton = false,
@@ -116,6 +133,9 @@ export function TopBar({
   const compact = width < 1024;
   const app = variant === 'app';
   const showMenuButton = app && showMenu && compact;
+  const showTheme = app && showThemeButton && !compact && Boolean(onToggleTheme);
+  const showProfile = Boolean(profile?.href);
+  const hasActions = showTheme || showProfile;
 
   return <View style={styles.root}>
     <View style={[styles.bar, !app && styles.publicBar]}>
@@ -127,10 +147,15 @@ export function TopBar({
       {app && logoText ? <View style={styles.brand}>
         <Logo logo={logo} label={logoText || labels.logo} palette={palette} />
       </View> : null}
-      {app && showSearch ? <View style={styles.searchWrap}>{search}</View> : null}
-      {!app ? <SignIn signIn={signIn} palette={palette} /> : null}
-      {app && showThemeButton && !compact && onToggleTheme ? <ThemeButton light={light}
-        onPress={onToggleTheme} label={labels.toggleTheme} palette={palette} /> : null}
+      {app && showSearch ? <View style={[styles.searchWrap, compact && showProfile && styles.searchWrapProfile]}>
+        {search}
+      </View> : null}
+      {!app && !showProfile ? <SignIn signIn={signIn} palette={palette} /> : null}
+      {hasActions ? <View style={styles.topActions}>
+        {showTheme ? <ThemeButton light={light}
+          onPress={onToggleTheme} label={labels.toggleTheme} palette={palette} /> : null}
+        {showProfile ? <ProfileButton profile={profile} palette={palette} /> : null}
+      </View> : null}
     </View>
   </View>;
 }
@@ -221,8 +246,29 @@ const styles = StyleSheet.create({
   bars: { width: 22, height: 16, justifyContent: 'space-between' },
   barLine: { width: 22, height: 2, borderRadius: 1 },
   searchWrap: { flex: 1, minWidth: 0, alignItems: 'center' },
-  themeButton: { position: 'absolute', right: 16, top: 0, bottom: 0, width: 40, alignItems: 'center', justifyContent: 'center' },
+  searchWrapProfile: { paddingRight: 44 },
+  topActions: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  themeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   themeGlyph: { fontSize: 18, lineHeight: 22 },
+  profileButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  profileAvatar: { width: 34, height: 34, borderRadius: 17 },
+  profileFallback: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  profileInitial: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
   signIn: { paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
   signInText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
   modalRoot: { flex: 1 },

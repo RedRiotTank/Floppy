@@ -118,6 +118,7 @@ function ShellIsland({ host, props }) {
       logo={props.logo}
       logoText={props.logoText}
       signIn={props.signIn ? { ...props.signIn, platformProps: { href: props.signIn.href } } : null}
+      profile={props.profile ? { ...props.profile, platformProps: { href: props.profile.href } } : null}
       light={theme.light}
       showThemeButton={props.themeToggle}
       onToggleTheme={toggleTheme}

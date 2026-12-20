@@ -62,6 +62,7 @@ Status: `Partial / coexisting`
 - `src/templates/app/components/sidebar_pin_menu.html`
 - `src/templates/base.html`
 - `frontend/ui/GlobalSearch.jsx`, `frontend/ui/mountGlobalSearch.jsx`, `frontend/ui/global-search.css` (header search form inside `base.html`; suggestions stay a server fragment)
+- Signed-in top bar profile link: `shell_topbar_react` in `src/app/templatetags/app_tags.py` supplies the profile href/label/initial/avatar to `frontend/ui/Shell.jsx` through `frontend/ui/mountShell.jsx`; `base.html` and `base_public.html` keep the server fallback.
 - `frontend/ui/Sidebar.jsx`, `frontend/ui/mountSidebar.jsx`, `frontend/ui/savedViewHref.mjs`, `frontend/ui/sidebar.css`, `frontend/ui/dropdownMetrics.js`, `src/app/sidebar_model.py` (signed-in sidebar inside `base.html` and Expo; saved-view rows follow the current address after in-place navigation; Explore overlays the media-type rows at its content height, capped to the sidebar viewport, scrolls its options when needed and closes when the last option is pinned; native adapter supplies 44-point rows, a 25-point top inset on iOS side-rail layouts, margins accounting for each safe-area inset, and hides Appearance; the onboarding banner stays a server slot)
 - `expo/app/surfaces/ShellSlot.jsx`, `expo/app/surfaces/NativeShell.ios.jsx`, `expo/app/surfaces/NativeShell.jsx`, `expo/app/surfaces/NativeRoot.ios.jsx`, `expo/app/surfaces/NativeRoot.jsx`, `expo/app/safeAreaSpacing.mjs`, `expo/app/surfaces/menuGeometry.mjs`, `expo/app/routes/_layout.jsx`, `expo/app/routes/index.jsx`, `expo/App.js` (Expo navigation model, native toolbar and drawer/canvas transition; on a phone (no rail) the shared `TopBar` (menu button, then search) sits in flow above the page and a left-edge drag goes back, while a rail device keeps the floating search and toolbar buttons; iOS animates drawer geometry in both fold directions unless Reduce Motion is enabled; an iOS screen-scoped safe-area provider supplies live horizontal insets while the navigator supplies vertical insets; the foreground shell reserves those insets and shared spacing subtracts them from the usual Search and sidebar margins; `useVerticalBarEdgeIOS` supplies the rail trait and reserved regions remain for fold layout; Android and web retain the shared modal path)
 - `frontend/ui/Icon.jsx`, `src/app/icon_specs.py` (shared icon shapes for React; used by the sidebar and the card hover buttons)
@@ -937,6 +938,18 @@ Status: `Partial / coexisting` — Expo uses shared related cards; browser secti
 
 - `src/templates/app/components/detail_secondary_content.html` (related and DLC sections, the Book "Format" and "Narrator" facts, and the manual podcast manager trigger)
 - `frontend/ui/DetailRelated.jsx`
+- `src/templates/app/components/artwork_badges.html`
+- `src/templates/app/components/comic_issue_ownership_toggle.html`
+- `src/templates/app/components/detail_manga_progress.html`
+- `src/templates/app/components/detail_physical_ownership.html`
+- `src/templates/app/components/episode_artwork_badges.html`
+- `src/templates/app/components/manga_volumes.html`
+- `src/templates/app/components/ownership_chart.html`
+- `src/templates/app/components/ownership_filter.html`
+- `src/templates/app/components/physical_title_badge.html`
+- `src/templates/app/components/poster_image_edit_modal.html`
+- `src/templates/app/components/volume_card.html`
+- `src/templates/app/editorial_collections.html`
 
 ## HISTORY
 
@@ -1056,6 +1069,22 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/templates/lists/list_activity.html`
 - `src/templates/lists/list_detail.html`
 - `src/templates/lists/user_profile.html`
+- `src/templates/users/profile_completed.html`
+- `src/templates/users/components/profile_activity_row.html`
+- `src/templates/users/profile_settings.html`
+- `src/templates/users/profile_connections.html`
+- `src/templates/users/people_directory.html`
+- `src/templates/app/components/detail_social_privacy.html`
+- `src/static/js/libraryLinkFilters.js`
+- `src/static/js/previousEntries.js`
+
+## PROFILE-LIBRARY
+
+Status: `Partial / coexisting`
+
+- `frontend/ui/ProfileLibrary.jsx`
+- `frontend/ui/mountProfileLibrary.js`
+- `src/users/social_views.py` (server JSON payload for the status tabs, grid and popup)
 
 ## SMART-RULES
 

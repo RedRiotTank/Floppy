@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.utils.translation import gettext as _
 
-from app import helpers, local_covers
+from app import helpers, image_cache, local_covers
 from app.models import Item
 from app.models.choices import ReviewVisibility
 from app.services import reviews as review_service
@@ -75,6 +75,62 @@ def _avatar_url(profile_user):
     if avatar:
         return avatar
     return ""
+
+
+def _profile_library_props(sections, *, viewer_authenticated):
+    """Return JSON-safe props for the shared profile library island."""
+    payload_sections = []
+    for section in sections:
+        statuses = []
+        for group in section["status_groups"]:
+            entries = []
+            for entry in group["entries"]:
+                image = entry.get("image") or ""
+                entries.append(
+                    {
+                        "id": entry["item_id"],
+                        "title": entry["title"],
+                        "image": image_cache.rewrite_image_url(image)
+                        if image
+                        else "",
+                        "mediaType": entry["media_type_label"],
+                        "score": entry["score_display"],
+                        "review": entry["review_text"],
+                        "spoiler": bool(entry["review_spoiler"]),
+                        "href": entry["href"] if viewer_authenticated else "",
+                    },
+                )
+            statuses.append(
+                {
+                    "value": group["value"],
+                    "label": group["label"],
+                    "emptyLabel": _("No %(status)s items.")
+                    % {"status": group["label"]},
+                    "entries": entries,
+                },
+            )
+        payload_sections.append(
+            {
+                "mediaType": section["media_type"],
+                "label": section["label"],
+                "count": len(section["entries"]),
+                "statuses": statuses,
+            },
+        )
+    return {
+        "sections": payload_sections,
+        "labels": {
+            "rating": _("Rating"),
+            "review": _("Review"),
+            "noRating": _("No rating"),
+            "noReview": _("No review"),
+            "spoiler": _("This review contains spoilers."),
+            "openEntry": _("Open entry"),
+            "close": _("Close"),
+            "expand": _("Expand section"),
+            "collapse": _("Collapse section"),
+        },
+    }
 
 
 def _redirect_safe(request, fallback):
@@ -144,14 +200,16 @@ def _build_profile_context(request, profile_user, *, public_link_access=False):
         "custom_lists": [],
         "tag_sections": [],
         "showcase_sections": [],
-        "rating_sections": [],
+        "currently_entries": [],
+        "activity_entries": [],
+        "activity_count": 0,
         "library_sections": [],
         "library_total": 0,
-        "profile_reviews_props": {
-            "reviews": [],
-            "labels": review_service.list_labels(),
-        },
-        "profile_reviews_count": 0,
+        "activity_url": reverse(
+            "profile_completed",
+            args=[profile_user.username],
+        ),
+        "library_props": None,
     }
     if not allowed:
         return context
@@ -165,41 +223,23 @@ def _build_profile_context(request, profile_user, *, public_link_access=False):
         entries_by_type,
         for_owner=is_owner_view,
     )
-    context["rating_sections"] = social.ratings_sections(entries_by_type)
-    context["library_sections"] = social.grouped_sections(entries_by_type)
+    context["currently_entries"] = social.currently_entries(entries_by_type)
+    all_activity = social.activity_entries(entries_by_type)
+    context["activity_entries"] = all_activity[:5]
+    context["activity_count"] = len(all_activity)
+    library_sections = social.library_sections(entries_by_type)
+    context["library_sections"] = library_sections
     context["library_total"] = sum(
-        len(entries) for entries in entries_by_type.values()
+        len(section["entries"]) for section in library_sections
+    )
+    context["library_props"] = _profile_library_props(
+        library_sections,
+        viewer_authenticated=viewer.is_authenticated,
     )
 
     public_lists, tag_sections = _public_lists_for(profile_user)
     context["custom_lists"] = public_lists
     context["tag_sections"] = tag_sections
-
-    review_entries = review_service.reviews_for_user(
-        profile_user,
-        visibilities=None if is_owner_view else [ReviewVisibility.PUBLIC],
-    )
-    if not is_owner_view:
-        hidden_ids = social.hidden_review_item_ids(profile_user)
-        if hidden_ids:
-            review_entries = [
-                entry
-                for entry in review_entries
-                if getattr(review_service.item_of(entry), "id", None)
-                not in hidden_ids
-            ]
-    presented_reviews = review_service.apply_reviews_query(
-        [review_service.review_context(entry) for entry in review_entries],
-    )
-    context["profile_reviews_props"] = {
-        "reviews": review_service.list_props(
-            presented_reviews[:4],
-            viewer,
-            show_visibility=is_owner_view,
-        ),
-        "labels": review_service.list_labels(),
-    }
-    context["profile_reviews_count"] = len(presented_reviews)
     return context
 
 
@@ -245,6 +285,48 @@ def _discard_avatar_file(old_value):
     if path is not None:
         with suppress(OSError):
             path.unlink()
+
+
+@login_not_required
+@never_cache
+@require_GET
+def profile_completed_view(request, username):
+    """Show every completed rating/review entry for one profile."""
+    profile_user = get_object_or_404(User, username=username)
+    if not social.is_profile_visible_to(request.user, profile_user):
+        return redirect("user_profile", username=profile_user.username)
+    is_owner_view = bool(
+        request.user.is_authenticated
+        and request.user.pk == profile_user.pk
+    )
+    entries_by_type = social.build_library_entries(
+        profile_user,
+        for_owner=is_owner_view,
+    )
+    entries = social.activity_entries(entries_by_type)
+    page = Paginator(entries, 50).get_page(request.GET.get("page"))
+    base_template = (
+        "base_public.html"
+        if not request.user.is_authenticated
+        else "base.html"
+    )
+    return render(
+        request,
+        "users/profile_completed.html",
+        {
+            "user": request.user,
+            "profile_user": profile_user,
+            "entries": page.object_list,
+            "page_obj": page,
+            "base_template": base_template,
+            "public_view": not request.user.is_authenticated,
+            "profile_username": profile_user.username,
+            "profile_url": reverse(
+                "user_profile",
+                args=[profile_user.username],
+            ),
+        },
+    )
 
 
 @login_required

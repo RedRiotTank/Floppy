@@ -68,6 +68,11 @@ urlpatterns = [
     path("user/<str:username>/followers", social_views.followers_view, name="profile_followers"),
     path("user/<str:username>/following", social_views.following_view, name="profile_following"),
     path(
+        "user/<str:username>/ratings-reviews",
+        social_views.profile_completed_view,
+        name="profile_completed",
+    ),
+    path(
         "follow-requests/<int:request_id>/accept",
         social_views.accept_follow_request_view,
         name="accept_follow_request",

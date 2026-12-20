@@ -1,0 +1,47 @@
+{% extends base_template %}
+{% load i18n %}
+
+{% block title %}
+  {% translate "Ratings & Reviews" %} · {{ profile_user.username }} - Floppy
+{% endblock title %}
+
+{% block content %}
+  <div class="mx-auto max-w-4xl space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <a href="{{ profile_url }}"
+           class="text-sm text-[var(--color-link)] hover:text-[var(--color-link-hover)]">← {{ profile_user.username }}</a>
+        <h1 class="mt-2 text-3xl font-bold">{% translate "Ratings & Reviews" %}</h1>
+      </div>
+      <span class="text-xs text-[var(--color-text-muted)]">
+        {{ page_obj.paginator.count }} {% translate "entries" %}
+      </span>
+    </div>
+
+    {% if entries %}
+      <div class="space-y-3">
+        {% for entry in entries %}
+          {% include "users/components/profile_activity_row.html" with entry=entry %}
+        {% endfor %}
+      </div>
+      {% if page_obj.has_other_pages %}
+        <div class="flex justify-center gap-2 text-sm">
+          {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}"
+               class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5">{% translate "Previous" %}</a>
+          {% endif %}
+          <span class="px-2 py-1.5 text-[var(--color-text-muted)]">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}"
+               class="rounded-md bg-[var(--color-surface-strong)] px-3 py-1.5">{% translate "Next" %}</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="rounded-2xl bg-[var(--color-surface)] p-10 text-center">
+        <h2 class="text-xl font-semibold">{% translate "Nothing here yet" %}</h2>
+        <p class="mt-2 text-sm text-[var(--color-text-muted)]">{% translate "Completed entries with a rating or a review will appear here." %}</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

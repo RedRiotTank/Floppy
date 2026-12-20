@@ -2738,6 +2738,7 @@ def shell_topbar_react(context, public=False):
                     if settings.REGISTRATION
                     else None
                 ),
+                "profile": _shell_profile(user),
                 "labels": _shell_labels(),
             },
         }
@@ -2760,8 +2761,23 @@ def shell_topbar_react(context, public=False):
             "logo": None,
             "logoText": None,
             "signIn": None,
+            "profile": _shell_profile(user),
             "labels": _shell_labels(),
         },
+    }
+
+
+def _shell_profile(user):
+    """Return the signed-in profile link for the shared top bar."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return None
+    avatar = (getattr(user, "avatar", "") or "").strip()
+    return {
+        "href": reverse("user_profile", args=[user.username]),
+        "label": str(_("Your profile")),
+        "avatar": image_url(avatar) if avatar else "",
+        "initial": (user.username[:1] or "?").upper(),
+        "username": user.username,
     }
 
 

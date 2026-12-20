@@ -415,7 +415,7 @@
 
                 {# Search bar #}
                 {% if not public_view|default:False %}
-                  <div class="relative grow min-w-0 max-w-2xl max-lg:max-w-none">
+                  <div class="relative grow min-w-0 max-w-2xl max-lg:max-w-none{% if user.is_authenticated %} max-lg:pr-12{% endif %}">
                     {% global_search_react search_type as global_search %}<div data-global-search-root data-props-id="{{ global_search.id }}" x-ignore>
                     {{ global_search.props|json_script:global_search.id }}
                     <form method="get"
@@ -535,6 +535,18 @@
                   {% include "app/icons/sun.svg" with classes="w-5 h-5 theme-toggle-icon-sun" %}
                   {% include "app/icons/moon.svg" with classes="w-5 h-5 theme-toggle-icon-moon" %}
                 </button>
+              {% endif %}
+              {% if user.is_authenticated %}
+                <a href="{% url 'user_profile' user.username %}"
+                   title="{% translate "Your profile" %}"
+                   aria-label="{% translate "Your profile" %}"
+                   class="absolute right-4 top-1/2 -translate-y-1/2 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--color-surface-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-hover-dim)] transition-colors duration-200{% if user.theme|is_basic_theme %} lg:right-14{% endif %}">
+                  {% if user.avatar %}
+                    <img src="{{ user.avatar|image_url }}" alt="" class="h-full w-full object-cover">
+                  {% else %}
+                    {% include "app/icons/person.svg" with classes="w-5 h-5" %}
+                  {% endif %}
+                </a>
               {% endif %}
             </div>
               {# Mobile menu overlay fallback; the React shell portals its own overlay. #}
