@@ -71,14 +71,56 @@ function LibrarySection({ section, palette, labels, onOpen }) {
                 : <View style={[styles.posterPlaceholder, { backgroundColor: palette.surfaceMuted }]} />}
             </View>
             <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.cardTitle, { color: palette.text }]}>{entry.title}</Text>
-            <View style={styles.cardBottom}>
-              {entry.score ? <Text style={styles.cardScore}>★ {entry.score}</Text> : null}
-            </View>
           </View>
         </Pressable>)}
       </View> : <Text style={[styles.empty, { color: palette.textMuted }]}>{active?.emptyLabel || ''}</Text>}
     </View> : null}
   </View>;
+}
+
+function EntryDialog({ entry, palette, labels, linkProps, onClose }) {
+  const popup = entry;
+  return <Dialog open={Boolean(popup)} title={popup?.title || ''} closeLabel={labels.close}
+    onClose={onClose}
+    palette={{
+      ...palette,
+      surfaceBorder: palette.border,
+      surfaceHover: palette.surfaceMuted,
+      link: palette.textMuted,
+    }}
+    actions={popup?.href ? <Pressable accessibilityRole="link" accessibilityLabel={labels.openEntry}
+      {...(linkProps ? linkProps(popup) : {})}
+      style={[styles.openLink, { backgroundColor: palette.accentStrong }]}>
+      <Text style={styles.openLinkText}>{labels.openEntry}</Text>
+    </Pressable> : null}>
+    {popup ? <View style={styles.popupBody}>
+      <Text style={[styles.popupKind, { color: palette.textMuted }]}>{popup.mediaType}</Text>
+      <View style={styles.popupRow}>
+        <View style={[styles.popupPoster, { backgroundColor: palette.surfaceStrong }]}>
+          {popup.image ? <Image accessible={false} source={{ uri: popup.image }} style={styles.popupPosterImage} />
+            : <View style={[styles.posterPlaceholder, { backgroundColor: palette.surfaceMuted }]} />}
+        </View>
+        <View style={styles.popupInfo}>
+          <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.rating}</Text>
+          <Text style={[styles.rating, { color: popup.score ? '#fde047' : palette.textMuted }]}>
+            {popup.score ? `★ ${popup.score}` : labels.noRating}
+          </Text>
+          <Text style={[styles.fieldLabel, styles.reviewLabel, { color: palette.textMuted }]}>{labels.review}</Text>
+          {popup.spoiler || popup.review ? <View style={[styles.quote, {
+            backgroundColor: palette.surfaceStrong,
+            borderColor: palette.border,
+          }]}>
+            <Text aria-hidden style={[styles.quoteMark, { color: palette.link }]}>“</Text>
+            <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
+              {popup.spoiler ? labels.spoiler : popup.review}
+            </Text>
+          </View> : <Text style={[styles.reviewText, { color: palette.textMuted, fontStyle: 'italic' }]}>
+            {labels.noReview}
+          </Text>}
+        </View>
+      </View>
+    </View> : null}
+  </Dialog>;
 }
 
 export function ProfileLibrary({ sections = [], labels: labelOverrides = {}, palette: paletteOverrides = {}, linkProps }) {
@@ -93,47 +135,55 @@ export function ProfileLibrary({ sections = [], labels: labelOverrides = {}, pal
         section={section} palette={palette} labels={labels}
         onOpen={setPopup} />)}
     </View>
-    <Dialog open={Boolean(popup)} title={popup?.title || ''} closeLabel={labels.close}
-      onClose={closePopup}
-      palette={{
-        ...palette,
-        surfaceBorder: palette.border,
-        surfaceHover: palette.surfaceMuted,
-        link: palette.textMuted,
-      }}
-      actions={popup?.href ? <Pressable accessibilityRole="link" accessibilityLabel={labels.openEntry}
-        {...(linkProps ? linkProps(popup) : {})}
-        style={[styles.openLink, { backgroundColor: palette.accentStrong }]}>
-        <Text style={styles.openLinkText}>{labels.openEntry}</Text>
-      </Pressable> : null}>
-      {popup ? <View style={styles.popupBody}>
-        <Text style={[styles.popupKind, { color: palette.textMuted }]}>{popup.mediaType}</Text>
-        <View style={styles.popupRow}>
-          <View style={[styles.popupPoster, { backgroundColor: palette.surfaceStrong }]}>
-            {popup.image ? <Image accessible={false} source={{ uri: popup.image }} style={styles.popupPosterImage} />
+    <EntryDialog entry={popup} palette={palette} labels={labels}
+      linkProps={linkProps} onClose={closePopup} />
+  </View>;
+}
+
+function FavouriteSection({ section, palette, labels, onOpen }) {
+  const [gridWidth, setGridWidth] = useState(0);
+  const columns = gridWidth >= 900 ? 4 : gridWidth >= 600 ? 3 : 2;
+  const itemWidth = gridWidth ? Math.floor((gridWidth - 16 * (columns - 1)) / columns) : 260;
+  return <View style={styles.favSection}>
+    <Text style={[styles.favSectionTitle, { color: palette.textMuted }]}>{section.label}</Text>
+    <View style={styles.favGrid}
+      onLayout={event => {
+        const width = Math.round(event.nativeEvent.layout.width);
+        setGridWidth(current => current === width ? current : width);
+      }}>
+      {section.entries.map(entry => <Pressable key={entry.id} accessibilityRole="button"
+        accessibilityLabel={`${labels.review}: ${entry.title}`} onPress={() => onOpen(entry)}
+        style={[styles.favItem, { width: itemWidth }]}>
+        <View style={[styles.favCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <View style={[styles.poster, { backgroundColor: palette.surfaceStrong }]}>
+            {entry.image ? <Image accessible={false} source={{ uri: entry.image }} style={styles.posterImage} />
               : <View style={[styles.posterPlaceholder, { backgroundColor: palette.surfaceMuted }]} />}
           </View>
-          <View style={styles.popupInfo}>
-            <Text style={[styles.fieldLabel, { color: palette.textMuted }]}>{labels.rating}</Text>
-            <Text style={[styles.rating, { color: popup.score ? '#fde047' : palette.textMuted }]}>
-              {popup.score ? `★ ${popup.score}` : labels.noRating}
-            </Text>
-            <Text style={[styles.fieldLabel, styles.reviewLabel, { color: palette.textMuted }]}>{labels.review}</Text>
-            {popup.spoiler || popup.review ? <View style={[styles.quote, {
-              backgroundColor: palette.surfaceStrong,
-              borderColor: palette.border,
-            }]}>
-              <Text aria-hidden style={[styles.quoteMark, { color: palette.link }]}>“</Text>
-              <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
-                {popup.spoiler ? labels.spoiler : popup.review}
-              </Text>
-            </View> : <Text style={[styles.reviewText, { color: palette.textMuted, fontStyle: 'italic' }]}>
-              {labels.noReview}
-            </Text>}
+          <View style={styles.favBody}>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.favTitle, { color: palette.text }]}>{entry.title}</Text>
+            {(entry.statusLabel || entry.score) ? <Text numberOfLines={1} style={[styles.favMeta, { color: palette.textMuted }]}>
+              {[entry.statusLabel, entry.score ? `★ ${entry.score}` : ''].filter(Boolean).join(' · ')}
+            </Text> : null}
           </View>
         </View>
-      </View> : null}
-    </Dialog>
+      </Pressable>)}
+    </View>
+  </View>;
+}
+
+export function ProfileFavourites({ sections = [], labels: labelOverrides = {}, palette: paletteOverrides = {}, linkProps }) {
+  const labels = { ...DEFAULT_LABELS, ...labelOverrides };
+  const palette = { ...DEFAULT_PALETTE, ...paletteOverrides };
+  const [popup, setPopup] = useState(null);
+  const closePopup = () => setPopup(null);
+
+  return <View>
+    <View style={styles.favSections}>
+      {sections.map(section => <FavouriteSection key={section.mediaType}
+        section={section} palette={palette} labels={labels} onOpen={setPopup} />)}
+    </View>
+    <EntryDialog entry={popup} palette={palette} labels={labels}
+      linkProps={linkProps} onClose={closePopup} />
   </View>;
 }
 
@@ -161,15 +211,22 @@ const styles = StyleSheet.create({
   posterPlaceholder: { width: '100%', height: '100%' },
   cardTitle: {
     paddingHorizontal: 8,
-    paddingTop: 8,
-    height: 33,
+    paddingVertical: 8,
+    height: 34,
     fontSize: 13,
     lineHeight: 17,
     fontWeight: '600',
   },
-  cardBottom: { paddingHorizontal: 8, paddingBottom: 7, height: 24, justifyContent: 'center' },
-  cardScore: { color: '#fde047', fontSize: 12, fontWeight: '700' },
   empty: { paddingVertical: 16, textAlign: 'center', fontSize: 12 },
+  favSections: { gap: 24 },
+  favSection: { gap: 8 },
+  favSectionTitle: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
+  favGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  favItem: { minWidth: 0 },
+  favCard: { width: '100%', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
+  favBody: { paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
+  favTitle: { fontSize: 14, fontWeight: '600' },
+  favMeta: { fontSize: 12 },
   popupBody: { gap: 12 },
   popupKind: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6 },
   popupRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },

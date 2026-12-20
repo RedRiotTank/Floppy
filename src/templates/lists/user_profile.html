@@ -196,33 +196,8 @@
       {% if showcase_sections %}
         <section aria-label="{% translate 'Favourites' %}">
           <h2 class="mb-4 text-xl font-bold">{% translate "Favourites" %}</h2>
-          <div class="space-y-6">
-            {% for section in showcase_sections %}
-              <div>
-                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{{ section.label }}</h3>
-                <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  {% for entry in section.entries %}
-                    <a href="{{ entry.href }}"
-                       class="group overflow-hidden rounded-xl bg-[var(--color-surface)] shadow-sm transition hover:bg-[var(--color-surface-hover)]">
-                      <div class="aspect-[2/3] bg-[var(--color-surface-strong)]">
-                        {% if entry.image %}
-                          <img src="{{ entry.image|image_url }}" alt="{{ entry.title }}" loading="lazy"
-                               class="h-full w-full object-cover">
-                        {% endif %}
-                      </div>
-                      <div class="p-3">
-                        <p class="truncate text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-link)]">{{ entry.title }}</p>
-                        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                          {% if entry.status_label %}<span>{{ entry.status_label }}</span>{% endif %}
-                          {% if entry.score_display %}<span class="text-yellow-300">★ {{ entry.score_display }}</span>{% endif %}
-                        </div>
-                      </div>
-                    </a>
-                  {% endfor %}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
+          {{ favourites_props|json_script:"profile-favourites-props" }}
+          <div data-profile-favourites-root data-props-id="profile-favourites-props"></div>
         </section>
       {% endif %}
 

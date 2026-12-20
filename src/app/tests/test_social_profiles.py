@@ -140,6 +140,54 @@ class SocialProfileTests(TestCase):
         self.owner.save(update_fields=["profile_visibility"])
         self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_favourites_open_popup_props_and_owner_share_link_notes(self):
+        ProfileShowcaseItem.objects.create(
+            user=self.owner,
+            media_type="movie",
+            item=self.movies[0],
+            position=0,
+        )
+        self.movie_row.notes = "Vampiro esiten"
+        self.movie_row.review_visibility = "private"
+        self.movie_row.save(
+            update_fields=["notes", "review_visibility"],
+        )
+        self.client.force_login(self.owner)
+        own = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        self.assertContains(own, "data-profile-favourites-root")
+        fav = own.context["favourites_props"]["sections"][0]["entries"][0]
+        self.assertEqual(fav["review"], "Vampiro esiten")
+        self.assertTrue(fav["href"].startswith("/details/manual/movie/movie-1/"))
+
+        share_path = social.public_profile_path(self.owner)
+        owner_share = self.client.get(share_path)
+        share_props = owner_share.context["library_props"]
+        share_entry = next(
+            entry
+            for section in share_props["sections"]
+            for group in section["statuses"]
+            for entry in group["entries"]
+            if entry["title"] == "First Movie"
+        )
+        self.assertEqual(share_entry["review"], "Vampiro esiten")
+
+        self.client.logout()
+        anon_share = self.client.get(share_path)
+        anon_props = anon_share.context["library_props"]
+        anon_entry = next(
+            entry
+            for section in anon_props["sections"]
+            for group in section["statuses"]
+            for entry in group["entries"]
+            if entry["title"] == "First Movie"
+        )
+        self.assertEqual(anon_entry["review"], "")
+        anon_fav = anon_share.context["favourites_props"]["sections"][0]["entries"][0]
+        self.assertEqual(anon_fav["review"], "")
+        self.assertEqual(anon_fav["href"], "")
+
     def test_private_profile_hides_reviews_board_and_review_detail(self):
         self.owner.profile_visibility = ProfileVisibility.PRIVATE
         self.owner.save(update_fields=["profile_visibility"])

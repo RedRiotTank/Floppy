@@ -1,6 +1,6 @@
 import { createElement as h, useState } from 'react';
 import { mountRoot } from '../settings/root';
-import { ProfileLibrary } from './ProfileLibrary';
+import { ProfileFavourites, ProfileLibrary } from './ProfileLibrary';
 import { rootStyle } from './rootStyle.web';
 
 function readPalette() {
@@ -20,9 +20,9 @@ function readPalette() {
   };
 }
 
-function Adapter({ props }) {
+function Adapter({ props, component }) {
   const [palette] = useState(readPalette);
-  return h(ProfileLibrary, {
+  return h(component, {
     ...props,
     palette,
     linkProps: entry => (entry.href ? { href: entry.href } : {}),
@@ -30,5 +30,9 @@ function Adapter({ props }) {
 }
 
 export function mountProfileLibrary(host, props) {
-  return mountRoot(host, h(Adapter, { props }));
+  return mountRoot(host, h(Adapter, { props, component: ProfileLibrary }));
+}
+
+export function mountProfileFavourites(host, props) {
+  return mountRoot(host, h(Adapter, { props, component: ProfileFavourites }));
 }

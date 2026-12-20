@@ -1089,8 +1089,8 @@ Status: `Partial / coexisting`
 
 Status: `Partial / coexisting`
 
-- `frontend/ui/ProfileLibrary.jsx`
-- `frontend/ui/mountProfileLibrary.js`
+- `frontend/ui/ProfileLibrary.jsx` (`ProfileLibrary`, `ProfileFavourites`, shared entry popup)
+- `frontend/ui/mountProfileLibrary.js` (mounts both profile library and Favourites islands)
 - `src/users/social_views.py` (server JSON payload for the status tabs, grid and popup; profile rows and library card layout updated for seven-column responsive cards, ellipsised titles, bottom-left ratings, stretched quote-style review rows and the matching quote-style review inside the entry popup)
 
 ## SMART-RULES

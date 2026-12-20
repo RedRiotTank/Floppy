@@ -2876,7 +2876,8 @@
     },
     "frontend/ui/ProfileLibrary.jsx": {
       "components": [
-        "ProfileLibrary"
+        "ProfileLibrary",
+        "ProfileFavourites"
       ],
       "register": "PROFILE-LIBRARY",
       "verification": {
@@ -7991,7 +7992,7 @@
     },
     "frontend/ui/mountProfileLibrary.js": {
       "register": "PROFILE-LIBRARY",
-      "purpose": "Browser adapter for the shared profile library: reads theme tokens and turns entry hrefs into real links inside the popup while the Django page owns the server JSON and surrounding profile sections."
+      "purpose": "Browser adapter for the shared profile library and Favourites islands: reads theme tokens and turns entry hrefs into real links inside their shared entry popup while the Django page owns the server JSON and surrounding profile sections."
     },
     "frontend/ui/mountShell.jsx": {
       "register": "SHELL",

@@ -77,29 +77,45 @@ def _avatar_url(profile_user):
     return ""
 
 
+def _profile_popup_labels():
+    return {
+        "rating": _("Rating"),
+        "review": _("Review"),
+        "noRating": _("No rating"),
+        "noReview": _("No review"),
+        "spoiler": _("This review contains spoilers."),
+        "openEntry": _("Open entry"),
+        "close": _("Close"),
+        "expand": _("Expand section"),
+        "collapse": _("Collapse section"),
+    }
+
+
+def _profile_entry_props(entry, *, viewer_authenticated):
+    image = entry.get("image") or ""
+    return {
+        "id": entry["item_id"],
+        "title": entry["title"],
+        "image": image_cache.rewrite_image_url(image) if image else "",
+        "mediaType": entry["media_type_label"],
+        "statusLabel": entry.get("status_label", ""),
+        "score": entry["score_display"],
+        "review": entry["review_text"],
+        "spoiler": bool(entry["review_spoiler"]),
+        "href": entry["href"] if viewer_authenticated else "",
+    }
+
+
 def _profile_library_props(sections, *, viewer_authenticated):
     """Return JSON-safe props for the shared profile library island."""
     payload_sections = []
     for section in sections:
         statuses = []
         for group in section["status_groups"]:
-            entries = []
-            for entry in group["entries"]:
-                image = entry.get("image") or ""
-                entries.append(
-                    {
-                        "id": entry["item_id"],
-                        "title": entry["title"],
-                        "image": image_cache.rewrite_image_url(image)
-                        if image
-                        else "",
-                        "mediaType": entry["media_type_label"],
-                        "score": entry["score_display"],
-                        "review": entry["review_text"],
-                        "spoiler": bool(entry["review_spoiler"]),
-                        "href": entry["href"] if viewer_authenticated else "",
-                    },
-                )
+            entries = [
+                _profile_entry_props(entry, viewer_authenticated=viewer_authenticated)
+                for entry in group["entries"]
+            ]
             if group["value"] == "online_loop":
                 empty_label = _("No online/loop games.")
             else:
@@ -124,17 +140,28 @@ def _profile_library_props(sections, *, viewer_authenticated):
         )
     return {
         "sections": payload_sections,
-        "labels": {
-            "rating": _("Rating"),
-            "review": _("Review"),
-            "noRating": _("No rating"),
-            "noReview": _("No review"),
-            "spoiler": _("This review contains spoilers."),
-            "openEntry": _("Open entry"),
-            "close": _("Close"),
-            "expand": _("Expand section"),
-            "collapse": _("Collapse section"),
-        },
+        "labels": _profile_popup_labels(),
+    }
+
+
+def _profile_favourites_props(sections, *, viewer_authenticated):
+    """Return JSON-safe props for the Favourites popup island."""
+    return {
+        "sections": [
+            {
+                "mediaType": section["media_type"],
+                "label": section["label"],
+                "entries": [
+                    _profile_entry_props(
+                        entry,
+                        viewer_authenticated=viewer_authenticated,
+                    )
+                    for entry in section["entries"]
+                ],
+            }
+            for section in sections
+        ],
+        "labels": _profile_popup_labels(),
     }
 
 
@@ -156,12 +183,13 @@ def _build_profile_context(request, profile_user, *, public_link_access=False):
         if public_link_access
         else social.profile_access(viewer, profile_user)
     )
-    is_own = bool(
-        not public_link_access
-        and viewer.is_authenticated
-        and viewer.pk == profile_user.pk
+    viewer_is_profile_owner = bool(
+        viewer.is_authenticated and viewer.pk == profile_user.pk
     )
-    is_owner_view = bool(is_own)
+    is_own = bool(not public_link_access and viewer_is_profile_owner)
+    # The owner keeps their private notes when opening their own share link;
+    # everyone else still gets the public view.
+    is_owner_view = viewer_is_profile_owner
     allowed = access in {"owner", "public", "follower", "public_link"}
     public_profile = profile_user.profile_visibility == ProfileVisibility.PUBLIC
     follow = social.follow_state(viewer, profile_user)
@@ -205,6 +233,7 @@ def _build_profile_context(request, profile_user, *, public_link_access=False):
         "custom_lists": [],
         "tag_sections": [],
         "showcase_sections": [],
+        "favourites_props": None,
         "currently_entries": [],
         "activity_entries": [],
         "activity_count": 0,
@@ -227,6 +256,10 @@ def _build_profile_context(request, profile_user, *, public_link_access=False):
         profile_user,
         entries_by_type,
         for_owner=is_owner_view,
+    )
+    context["favourites_props"] = _profile_favourites_props(
+        context["showcase_sections"],
+        viewer_authenticated=viewer.is_authenticated,
     )
     context["currently_entries"] = social.currently_entries(entries_by_type)
     all_activity = social.activity_entries(entries_by_type)
