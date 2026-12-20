@@ -24,6 +24,7 @@ const DEFAULT_PALETTE = {
   textSecondary: '#d4d4d8',
   textMuted: '#a1a1aa',
   accentStrong: '#4f46e5',
+  link: '#818cf8',
   overlay: 'rgba(0, 0, 0, 0.6)',
 };
 
@@ -118,12 +119,17 @@ export function ProfileLibrary({ sections = [], labels: labelOverrides = {}, pal
               {popup.score ? `★ ${popup.score}` : labels.noRating}
             </Text>
             <Text style={[styles.fieldLabel, styles.reviewLabel, { color: palette.textMuted }]}>{labels.review}</Text>
-            <Text style={[styles.reviewText, {
-              color: palette.textSecondary,
-              fontStyle: (!popup.spoiler && !popup.review) || popup.spoiler ? 'italic' : 'normal',
+            {popup.spoiler || popup.review ? <View style={[styles.quote, {
+              backgroundColor: palette.surfaceStrong,
+              borderColor: palette.border,
             }]}>
-              {popup.spoiler ? labels.spoiler : (popup.review || labels.noReview)}
-            </Text>
+              <Text aria-hidden style={[styles.quoteMark, { color: palette.link }]}>“</Text>
+              <Text style={[styles.quoteText, { color: palette.textSecondary }]}>
+                {popup.spoiler ? labels.spoiler : popup.review}
+              </Text>
+            </View> : <Text style={[styles.reviewText, { color: palette.textMuted, fontStyle: 'italic' }]}>
+              {labels.noReview}
+            </Text>}
           </View>
         </View>
       </View> : null}
@@ -174,6 +180,25 @@ const styles = StyleSheet.create({
   rating: { marginTop: 4, fontSize: 17, fontWeight: '700' },
   reviewLabel: { marginTop: 16 },
   reviewText: { marginTop: 4, fontSize: 14, lineHeight: 21 },
+  quote: {
+    position: 'relative',
+    marginTop: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingLeft: 36,
+    paddingRight: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  quoteMark: {
+    position: 'absolute',
+    left: 10,
+    top: 2,
+    fontFamily: 'Georgia',
+    fontSize: 34,
+    lineHeight: 38,
+  },
+  quoteText: { fontSize: 14, lineHeight: 21, fontStyle: 'italic' },
   openLink: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8 },
   openLinkText: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
 });

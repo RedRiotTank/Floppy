@@ -15,6 +15,7 @@ function readPalette() {
     textSecondary: token('--color-text-secondary', '#d4d4d8'),
     textMuted: token('--color-text-muted', '#a1a1aa'),
     accentStrong: token('--color-accent-strong', '#4f46e5'),
+    link: token('--color-link', '#818cf8'),
     overlay: 'rgba(0, 0, 0, 0.6)',
   };
 }
