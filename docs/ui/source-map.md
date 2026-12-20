@@ -233,6 +233,7 @@ Interactive/native recovery uses shared ErrorRecovery and ErrorReportPanel. The 
 - `frontend/errors/ErrorReportPanel.web.jsx`
 
 ## MEDIA-CARD
+- Card rating cleanup: `frontend/ui/MediaCard.web.jsx` and `frontend/ui/MediaCard.jsx` hide the artwork-bottom-left rating badge when the title row already shows the rating, and the row-layout fallback star uses currentColor instead of black; `frontend/ui/MediaCard.web.jsx` also defines its row-layout overlay data.
 
 Top Content and Top Interests in `frontend/ui/StatisticsRankings.jsx` are fully React-owned in the PWA summary island and the Expo Statistics screen. The heading is shared with Highlights in `StatisticsSummary.jsx`, and `StatisticsView.jsx` passes the native sheet adapter through. Ranked lists and drill-down extend the same `HistoryRow` used by History List on web and Expo. The compact rank menu uses `StatisticsToolbar.jsx` on web and Android and `StatisticsMenu.ios.jsx` on iOS for the platform Liquid Glass surface. The drill-down renders in the web `RatingSheet` and Expo `AdaptivePresentationSheet`. The Expo adapter keeps the header above the list, with SwiftUI scrolling on iOS and nested React Native scrolling on Android. Closing waits for the presentation host to finish. Ranking rows share the History entry's larger landscape thumbnail and the card's single-line title. Type icons and text share one theme-aware tint. Server fallback panels support older snapshots and web before hydration. Chromium, iPhone Duo Expo Go and Android API 35 Expo Go each have runtime review evidence.
 

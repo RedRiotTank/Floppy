@@ -470,7 +470,7 @@ const MediaCardBody = React.memo(function MediaCardBody({
           : <StatusChip chip={model.statusChip} palette={colors} labels={copy} />}
         {cornerChips(true)}
         <View pointerEvents="none" style={styles.artworkOverlays}>
-          {model.artworkOverlays?.rating ? <View
+          {model.artworkOverlays?.rating && model.scoreText == null && !model.ratingId ? <View
             accessible
             accessibilityLabel={model.artworkOverlays.rating.title}
             style={[styles.artworkOverlayBadge, styles.artworkOverlayRating, { backgroundColor: colors.chipBackground }]}>

@@ -341,6 +341,8 @@ System theme resolution uses the React Native-supported `auto` override on iOS a
 ## Library, discovery and media presentation
 
 ### MEDIA-CARD — Canonical card and metadata lines
+- Duplicate rating badge (2026-12-20): the dark artwork rating badge over the poster was removed when the card already renders the yellow rating in the title row (`scoreText` or the shared rating control). Cards that only carry the artwork overlay keep it, now with a currentColor star, so ratings remain visible in row layouts. Ownership and fallback retirement conditions are unchanged; browser, iOS and Android runtime verification pending.
+
 
 Statistics Highlights uses the shared React Native `MediaCard` and its browser implementation with opt-in title wrapping and always-visible metric lines. Home and other consumers retain their existing card presentation. Statistics server markup remains a first-paint fallback until the summary island can own first paint.
 

@@ -250,6 +250,7 @@ function Line({ line }) {
 // The Search list view: the same card content laid out as a row.
 function MediaRow({ model, slots, labels, actions, onAction, readOnly }) {
   const shownActions = readOnly ? null : actions;
+  const artworkOverlays = model.artworkOverlays;
   if (model.rowSize === 'compact') {
     // The ranked-list row (Statistics): a rank, a small thumbnail, the title and one line.
     const radius = model.artworkShape === 'round' ? '50%' : '6px';
@@ -739,12 +740,12 @@ export const MediaCard = React.memo(function MediaCard({
             return chip && <CardStatusChip chip={chip} />;
           })()}</div>}</div>
       {(model.cornerChips || []).map((chip) => <CornerChip key={chip.kind} chip={chip} labels={copy} />)}
-      {artworkOverlays?.rating && <span
+      {artworkOverlays?.rating && model.scoreText == null && !model.ratingId && <span
         className="artwork-overlay-badges artwork-overlay-badges--bottom-left"
         title={artworkOverlays.rating.title}
         aria-label={artworkOverlays.rating.title}>
         <span className="artwork-badge">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
           </svg>
           <span>{artworkOverlays.rating.label}</span>
