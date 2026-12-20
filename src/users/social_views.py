@@ -429,6 +429,11 @@ def profile_settings(request):
             "profile_bio": user.bio or "",
             "public_link_url": public_link_url,
             "showcase_limit": social.SHOWCASE_LIMIT,
+            "showcase_search_props": {
+                "label": _("Search showcase"),
+                "placeholder": _("Search showcase..."),
+                "clearLabel": _("Clear search"),
+            },
         },
     )
 

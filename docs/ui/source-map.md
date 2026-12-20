@@ -1078,6 +1078,13 @@ Native ListsPageView/ListCard hide metadata through an opt-in prop, and ListDeta
 - `src/static/js/libraryLinkFilters.js`
 - `src/static/js/previousEntries.js`
 
+## PROFILE-SHOWCASE
+
+Status: `Partial / coexisting`
+
+- `frontend/ui/ProfileShowcaseSearch.jsx`
+- `frontend/ui/mountProfileShowcaseSearch.js`
+
 ## PROFILE-LIBRARY
 
 Status: `Partial / coexisting`

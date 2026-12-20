@@ -2847,6 +2847,33 @@
         }
       }
     },
+    "frontend/ui/ProfileShowcaseSearch.jsx": {
+      "components": [
+        "ProfileShowcaseSearch"
+      ],
+      "register": "PROFILE-SHOWCASE",
+      "verification": {
+        "web": {
+          "status": "unverified",
+          "evidence": "Django template and JSON props covered by tests; browser interaction on the profile settings page not yet run."
+        },
+        "ios": {
+          "status": "unverified",
+          "evidence": "Web adapter only; the Expo app has no profile settings screen."
+        },
+        "android": {
+          "status": "unverified",
+          "evidence": "Web adapter only; the Expo app has no profile settings screen."
+        }
+      },
+      "design": {
+        "families": [
+          "action"
+        ],
+        "kind": "composition",
+        "reuse": "Button for clearing the search query with TextField as the shared search input"
+      }
+    },
     "frontend/ui/ProfileLibrary.jsx": {
       "components": [
         "ProfileLibrary"
@@ -7957,6 +7984,10 @@
     "frontend/ui/mountHome.jsx": {
       "register": "HOME",
       "purpose": "Browser adapter for the shared Home shelves: read the server-built group, row and card model, resolve theme tokens, call the shared Home transport core (frontend/ui/homeTransportCore.js, the same one the Expo app uses) over the page's cookie session through webRequest.web.js for deferred/load-more row windows, sort and the coalesced artwork poll, keep Django's grouped/deferred markup and HTMX poller as the no-React fallback, and preserve card links, hover actions and quick progress controls."
+    },
+    "frontend/ui/mountProfileShowcaseSearch.js": {
+      "register": "PROFILE-SHOWCASE",
+      "purpose": "Browser adapter for the showcase search field: resolves theme tokens and filters the existing server-rendered showcase entries by title while leaving checkbox selection and the save form intact."
     },
     "frontend/ui/mountProfileLibrary.js": {
       "register": "PROFILE-LIBRARY",

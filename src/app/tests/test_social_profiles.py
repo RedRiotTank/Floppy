@@ -112,6 +112,20 @@ class SocialProfileTests(TestCase):
             ["First Movie", "Second Movie", "Third Movie", "Fourth Movie"],
         )
 
+    def test_profile_settings_has_showcase_search_island(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("profile_settings"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-profile-showcase-search-root")
+        self.assertContains(response, 'id="profile-showcase-search-props"')
+        self.assertContains(response, "data-showcase-entry")
+        self.assertContains(response, 'data-showcase-title="First Movie"')
+        self.assertContains(response, "No items match your search.")
+        self.assertEqual(
+            response.context["showcase_search_props"]["placeholder"],
+            "Search showcase...",
+        )
+
     def test_public_profile_link_works_anonymously_and_only_while_public(self):
         path = social.public_profile_path(self.owner)
         self.assertTrue(path.startswith("/u/"))

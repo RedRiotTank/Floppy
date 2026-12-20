@@ -103,6 +103,11 @@
           </p>
         </div>
         {% if showcase_categories %}
+          {{ showcase_search_props|json_script:"profile-showcase-search-props" }}
+          <div data-profile-showcase-search-root data-props-id="profile-showcase-search-props"></div>
+          <p data-showcase-search-empty class="mb-4 text-sm text-[var(--color-text-muted)]" style="display: none;">
+            {% translate "No items match your search." %}
+          </p>
           <div class="space-y-5">
             {% for category in showcase_categories %}
               <fieldset class="rounded-xl border border-[var(--color-surface-border)] bg-[var(--color-surface-strong)] p-3"
@@ -116,7 +121,9 @@
                 <input type="hidden" name="showcase_present_{{ category.media_type }}" value="1">
                 <div class="mt-2 grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                   {% for entry in category.entries %}
-                    <label class="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-[var(--color-surface-hover)]">
+                    <label class="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-[var(--color-surface-hover)]"
+                           data-showcase-entry
+                           data-showcase-title="{{ entry.title }}">
                       <input type="checkbox"
                              name="showcase_{{ category.media_type }}"
                              value="{{ entry.item_id }}"
