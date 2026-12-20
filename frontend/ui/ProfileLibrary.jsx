@@ -30,8 +30,11 @@ const DEFAULT_PALETTE = {
 function LibrarySection({ section, palette, labels, onOpen }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('Completed');
+  const [gridWidth, setGridWidth] = useState(0);
   const active = section.statuses.find(item => item.value === status)
     || section.statuses[0];
+  const columns = gridWidth >= 900 ? 7 : gridWidth >= 650 ? 5 : gridWidth >= 480 ? 4 : gridWidth >= 340 ? 3 : 2;
+  const itemWidth = gridWidth ? Math.floor((gridWidth - 12 * (columns - 1)) / columns) : 148;
   const toggleLabel = `${open ? labels.collapse : labels.expand}: ${section.label}`;
   return <View style={[styles.section, { backgroundColor: palette.surface, borderColor: palette.border }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
@@ -53,16 +56,23 @@ function LibrarySection({ section, palette, labels, onOpen }) {
           label={`${group.label} (${group.entries.length})`}
           onPress={() => setStatus(group.value)} palette={palette} />)}
       </View>
-      {active?.entries.length ? <View style={styles.grid}>
+      {active?.entries.length ? <View style={styles.grid}
+        onLayout={event => {
+          const width = Math.round(event.nativeEvent.layout.width);
+          setGridWidth(current => current === width ? current : width);
+        }}>
         {active.entries.map(entry => <Pressable key={entry.id} accessibilityRole="button"
           accessibilityLabel={entry.title} onPress={() => onOpen(entry)}
-          style={styles.gridItem}>
+          style={[styles.gridItem, { width: itemWidth }]}>
           <View style={[styles.card, { backgroundColor: palette.surfaceStrong, borderColor: palette.border }]}>
             <View style={styles.poster}>
               {entry.image ? <Image accessible={false} source={{ uri: entry.image }} style={styles.posterImage} />
                 : <View style={[styles.posterPlaceholder, { backgroundColor: palette.surfaceMuted }]} />}
             </View>
-            <Text numberOfLines={2} style={[styles.cardTitle, { color: palette.text }]}>{entry.title}</Text>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.cardTitle, { color: palette.text }]}>{entry.title}</Text>
+            <View style={styles.cardBottom}>
+              {entry.score ? <Text style={styles.cardScore}>★ {entry.score}</Text> : null}
+            </View>
           </View>
         </Pressable>)}
       </View> : <Text style={[styles.empty, { color: palette.textMuted }]}>{active?.emptyLabel || ''}</Text>}
@@ -138,12 +148,21 @@ const styles = StyleSheet.create({
   sectionBody: { borderTopWidth: 1, padding: 16 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gridItem: { width: 112 },
-  card: { borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
+  gridItem: { minWidth: 0 },
+  card: { width: '100%', borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
   poster: { width: '100%', aspectRatio: 2 / 3, overflow: 'hidden' },
   posterImage: { width: '100%', height: '100%' },
   posterPlaceholder: { width: '100%', height: '100%' },
-  cardTitle: { paddingHorizontal: 8, paddingVertical: 8, fontSize: 12, fontWeight: '500' },
+  cardTitle: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    height: 33,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '600',
+  },
+  cardBottom: { paddingHorizontal: 8, paddingBottom: 7, height: 24, justifyContent: 'center' },
+  cardScore: { color: '#fde047', fontSize: 12, fontWeight: '700' },
   empty: { paddingVertical: 16, textAlign: 'center', fontSize: 12 },
   popupBody: { gap: 12 },
   popupKind: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6 },

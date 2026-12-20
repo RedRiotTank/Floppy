@@ -14,6 +14,7 @@ from app import local_covers
 from app.models import (
     Book,
     Game,
+    GameCategoryChoices,
     Item,
     Manga,
     MediaTypes,
@@ -101,6 +102,8 @@ class SocialProfileTests(TestCase):
         self.assertContains(profile, "First Movie")
         self.assertContains(profile, "Fourth Movie")
         self.assertContains(profile, "Public profile link")
+        self.assertContains(profile, "<blockquote")
+        self.assertContains(profile, "“")
         entries = social.build_library_entries(self.owner, for_owner=True)
         showcase = social.showcase_groups(self.owner, entries)
         self.assertEqual(len(showcase), 1)
@@ -512,6 +515,53 @@ class SocialProfileTests(TestCase):
         )
         self.assertEqual(props["labels"]["noRating"], "No rating")
         self.assertEqual(props["labels"]["openEntry"], "Open entry")
+
+    def test_game_library_has_online_loop_status_group(self):
+        self._create_tracker(
+            Game,
+            MediaTypes.GAME.value,
+            "Loop Game",
+            status=Status.IN_PROGRESS.value,
+            category=GameCategoryChoices.ENDLESS,
+        )
+        self._create_tracker(
+            Game,
+            MediaTypes.GAME.value,
+            "Standard Game",
+            status=Status.COMPLETED.value,
+        )
+        self.client.force_login(self.owner)
+        response = self.client.get(
+            reverse("user_profile", args=[self.owner.username]),
+        )
+        section = next(
+            item
+            for item in response.context["library_sections"]
+            if item["media_type"] == "game"
+        )
+        groups = {group["value"]: group for group in section["status_groups"]}
+        self.assertIn("online_loop", groups)
+        self.assertEqual(groups["online_loop"]["label"], "Online/Loop games")
+        self.assertEqual(
+            [entry["title"] for entry in groups["online_loop"]["entries"]],
+            ["Loop Game"],
+        )
+        self.assertEqual(
+            [entry["title"] for entry in groups["Completed"]["entries"]],
+            ["Standard Game"],
+        )
+        self.assertEqual(groups["In progress"]["entries"], [])
+        props = next(
+            item
+            for item in response.context["library_props"]["sections"]
+            if item["mediaType"] == "game"
+        )
+        prop_groups = {group["value"]: group for group in props["statuses"]}
+        self.assertEqual(prop_groups["online_loop"]["label"], "Online/Loop games")
+        self.assertEqual(
+            [entry["title"] for entry in prop_groups["online_loop"]["entries"]],
+            ["Loop Game"],
+        )
 
     def test_library_popup_has_no_entry_link_for_anonymous_viewers(self):
         self.movie_row.review_contains_spoilers = True

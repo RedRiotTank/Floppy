@@ -1,8 +1,8 @@
 {% load i18n %}
 {% load app_tags %}
-<div class="flex gap-4 rounded-xl bg-[var(--color-surface)] p-4">
+<div class="flex items-stretch gap-4 rounded-xl bg-[var(--color-surface)] p-4">
   <a href="{{ entry.href }}"
-     class="block h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--color-surface-strong)]">
+     class="block w-28 min-h-28 shrink-0 self-stretch overflow-hidden rounded-lg bg-[var(--color-surface-strong)]">
     {% if entry.image %}
       <img src="{{ entry.image|image_url }}" alt="{{ entry.title }}" loading="lazy"
            class="h-full w-full object-cover">
@@ -15,16 +15,21 @@
            class="block truncate font-semibold text-[var(--color-text)] hover:text-[var(--color-link)]">{{ entry.title }}</a>
         <p class="mt-0.5 text-[11px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ entry.media_type_label }}</p>
       </div>
-      <div class="shrink-0 text-sm font-medium text-yellow-300">
+      <div class="shrink-0 text-lg font-semibold text-yellow-300">
         {% if entry.score_display %}★ {{ entry.score_display }}{% endif %}
       </div>
     </div>
-    <p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
-      {% if entry.review_spoiler %}
-        <span class="italic text-[var(--color-text-muted)]">{% translate "This review contains spoilers." %}</span>
-      {% else %}
-        {{ entry.review_excerpt }}
-      {% endif %}
-    </p>
+    {% if entry.review_spoiler or entry.review_excerpt %}
+      <blockquote class="relative mt-3 rounded-lg bg-[var(--color-surface-strong)] py-3 pl-10 pr-4 text-sm italic leading-relaxed text-[var(--color-text-secondary)]">
+        <span aria-hidden="true"
+              class="absolute left-3 top-1 text-4xl leading-none text-[var(--color-link)] opacity-80"
+              style="font-family: Georgia, serif;">“</span>
+        {% if entry.review_spoiler %}
+          <span class="not-italic text-[var(--color-text-muted)]">{% translate "This review contains spoilers." %}</span>
+        {% else %}
+          {{ entry.review_excerpt }}
+        {% endif %}
+      </blockquote>
+    {% endif %}
   </div>
 </div>

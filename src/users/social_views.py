@@ -100,12 +100,17 @@ def _profile_library_props(sections, *, viewer_authenticated):
                         "href": entry["href"] if viewer_authenticated else "",
                     },
                 )
+            if group["value"] == "online_loop":
+                empty_label = _("No online/loop games.")
+            else:
+                empty_label = _("No %(status)s items.") % {
+                    "status": group["label"],
+                }
             statuses.append(
                 {
                     "value": group["value"],
                     "label": group["label"],
-                    "emptyLabel": _("No %(status)s items.")
-                    % {"status": group["label"]},
+                    "emptyLabel": empty_label,
                     "entries": entries,
                 },
             )

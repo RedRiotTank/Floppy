@@ -249,6 +249,11 @@ def _entry_payload(user, media_type, row, privacy, *, for_owner=False):
         "completed": bool(
             not hidden_watched and status == Status.COMPLETED.value,
         ),
+        "is_endless": bool(
+            not hidden_watched
+            and media_type == "game"
+            and getattr(row, "is_endless", False)
+        ),
         "progress_text": (
             _progress_text(row, media_type, item)
             if visible_status == Status.IN_PROGRESS.value
@@ -340,18 +345,33 @@ def library_sections(entries_by_type):
     statuses = _profile_statuses()
     for section in sections:
         entries = section["entries"]
-        section["status_groups"] = [
+        if section["media_type"] == "game":
+            endless_entries = [entry for entry in entries if entry.get("is_endless")]
+            status_entries = [entry for entry in entries if not entry.get("is_endless")]
+        else:
+            endless_entries = []
+            status_entries = entries
+        groups = [
             {
                 "value": status,
                 "label": _status_label(status),
                 "entries": [
                     entry
-                    for entry in entries
+                    for entry in status_entries
                     if entry.get("status") == status
                 ],
             }
             for status in statuses
         ]
+        if section["media_type"] == "game":
+            groups.append(
+                {
+                    "value": "online_loop",
+                    "label": gettext("Online/Loop games"),
+                    "entries": endless_entries,
+                },
+            )
+        section["status_groups"] = groups
     return sections
 
 

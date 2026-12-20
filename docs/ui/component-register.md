@@ -1196,7 +1196,8 @@ Song and podcast episode tracking uses the shared TrackDialog and TrackForm, wit
 - Consumers: `src/templates/lists/user_profile.html` through the lazy island loader; Expo has no public profile screen yet.
 - Status: `Partial / coexisting`. The library and popup are React-owned on the web profile; the surrounding Favourites, Currently, Ratings & Reviews and public lists sections stay server templates. Retire the server JSON payload when a native profile consumes the shared component.
 - Native readiness: `Primitives`. The shared component uses React Native primitives and receives palette and link props from its adapter; no native consumer exists.
-- Verification: Django social-profile tests cover the server payload and privacy; browser, iOS and Android runtime verification pending.
+- Library cards use a responsive grid capped at seven columns on desktop (larger cards) with a single-line ellipsised title and the member's rating at the bottom-left when present. The profile's Ratings & Reviews rows stretch their artwork to the row height and render review text as a shaded quote with a decorative opening mark; the right-hand rating is larger. Games gain an Online/Loop games tab from the existing Endless category and are left out of the five status tabs.
+- Verification: Django social-profile tests cover the server payload, game grouping and privacy; browser, iOS and Android runtime verification pending.
 
 ### SMART-RULES — Rule editing and results
 

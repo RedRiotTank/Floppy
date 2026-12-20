@@ -1084,7 +1084,7 @@ Status: `Partial / coexisting`
 
 - `frontend/ui/ProfileLibrary.jsx`
 - `frontend/ui/mountProfileLibrary.js`
-- `src/users/social_views.py` (server JSON payload for the status tabs, grid and popup)
+- `src/users/social_views.py` (server JSON payload for the status tabs, grid and popup; profile rows and library card layout updated for seven-column responsive cards, ellipsised titles, bottom-left ratings and stretched quote-style review rows)
 
 ## SMART-RULES
 
