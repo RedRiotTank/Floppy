@@ -1,5 +1,6 @@
 import contextlib
 import logging
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -54,6 +55,37 @@ _UNSET_END_DATE = object()
 # Marks an open-but-unfilled metadata memo, see `TV._fetch_tv_metadata`.
 _UNSET_TV_METADATA = object()
 MIN_VALID_RELEASE_YEAR = 1900
+_SPECIAL_OVA_SEASON_RE = re.compile(
+    r"\b(?:specials?|ovas?|oavs?)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_special_or_ova_season(
+    season_number,
+    season_metadata=None,
+    season_instance=None,
+    show_title="",
+):
+    """Return whether a season is Specials or an OVA/OVA collection."""
+    if season_number in (None, 0):
+        return True
+    titles = []
+    if isinstance(season_metadata, dict):
+        season_title = season_metadata.get("season_title")
+        if season_title:
+            titles.append(str(season_title))
+        metadata_title = season_metadata.get("title")
+        if metadata_title and str(metadata_title).casefold() != str(show_title).casefold():
+            titles.append(str(metadata_title))
+    if season_instance is not None:
+        item = getattr(season_instance, "item", None)
+        manual = getattr(item, "manual_metadata", None) if item is not None else None
+        if isinstance(manual, dict):
+            season_title = manual.get("season_title")
+            if season_title:
+                titles.append(str(season_title))
+    return any(_SPECIAL_OVA_SEASON_RE.search(title) for title in titles)
 # History labels for status changes Floppy makes on its own, so the Edit
 # Tracking modal can say what moved a show (#1133).
 NEXT_SEASON_REASON = "Next season started"
@@ -679,7 +711,7 @@ class TV(Media):
         return dates
 
     def _completed(self, *, prepare_only=False):
-        """Create remaining seasons and episodes for a TV show."""
+        """Create and mark remaining seasons and episodes watched for a TV show."""
         tv_metadata = providers.services.get_media_metadata(
             self.item.media_type,
             self.tracking_media_id,
@@ -692,8 +724,7 @@ class TV(Media):
 
         seasons_to_create = []
         seasons_to_update = []
-        episodes_to_create = []
-
+        season_targets = []
 
         season_numbers = [
             season["season_number"]
@@ -708,6 +739,12 @@ class TV(Media):
         )
         for season_number in season_numbers:
             season_metadata = tv_with_seasons_metadata[f"season/{season_number}"]
+            if _is_special_or_ova_season(
+                season_number,
+                season_metadata,
+                show_title=self.item.title,
+            ):
+                continue
 
             # Use season poster if available, otherwise fallback to TV show poster
             season_image = season_metadata.get("image") or self.item.image
@@ -753,55 +790,93 @@ class TV(Media):
                         "image": season_image,
                     },
                 )
-            try:
-                season_instance = Season.objects.get(
+            season_instance = Season.objects.filter(
+                item=item,
+                user=self.user,
+            ).first()
+            if season_instance is None:
+                season_instance = Season(
                     item=item,
+                    score=None,
+                    status=Status.COMPLETED.value,
+                    notes="",
+                    related_tv=self,
                     user=self.user,
                 )
-
+                if _is_special_or_ova_season(
+                    season_number,
+                    season_metadata,
+                    season_instance=season_instance,
+                    show_title=self.item.title,
+                ):
+                    continue
+                seasons_to_create.append(season_instance)
+            else:
+                if _is_special_or_ova_season(
+                    season_number,
+                    season_metadata,
+                    season_instance=season_instance,
+                    show_title=self.item.title,
+                ):
+                    continue
                 if season_instance.status != Status.COMPLETED.value:
                     season_instance.status = Status.COMPLETED.value
                     seasons_to_update.append(season_instance)
+            season_targets.append((season_instance, season_metadata))
 
-            except Season.DoesNotExist:
-                seasons_to_create.append(
-                    Season(
-                        item=item,
-                        score=None,
-                        status=Status.COMPLETED.value,
-                        notes="",
-                        related_tv=self,
-                        user=self.user,
-                    ),
-                )
-
-        if not prepare_only:
-            bulk_create_with_history(seasons_to_create, Season)
-            bulk_update_with_history(seasons_to_update, Season, ["status"])
-
-        for season_instance in seasons_to_create + seasons_to_update:
-            season_metadata = tv_with_seasons_metadata[
-                f"season/{season_instance.item.season_number}"
-            ]
-            episodes_to_create.extend(
-                season_instance.get_remaining_eps(
+        if prepare_only:
+            episodes_to_create = []
+            for season_instance, season_metadata in season_targets:
+                created, _updated = season_instance.complete_episodes(
                     season_metadata,
                     end_date=getattr(self, "_pending_end_date", _UNSET_END_DATE),
-                ),
+                )
+                episodes_to_create.extend(created)
+            return {
+                "season": seasons_to_create,
+                "episode": episodes_to_create,
+            }, seasons_to_update
+
+        if seasons_to_create:
+            bulk_create_with_history(seasons_to_create, Season)
+        if seasons_to_update:
+            bulk_update_with_history(seasons_to_update, Season, ["status"])
+
+        episodes_to_create = []
+        episodes_to_update = []
+        for season_instance, season_metadata in season_targets:
+            created, updated = season_instance.complete_episodes(
+                season_metadata,
+                end_date=getattr(self, "_pending_end_date", _UNSET_END_DATE),
             )
-        if prepare_only:
-            return {"season": seasons_to_create, "episode": episodes_to_create}, seasons_to_update
-        bulk_create_with_history(episodes_to_create, Episode)
+            episodes_to_create.extend(created)
+            episodes_to_update.extend(updated)
+
+        if episodes_to_update:
+            bulk_update_with_history(
+                episodes_to_update,
+                Episode,
+                ["status", "dropped", "end_date", "rating_only"],
+                manager=Episode.ratings,
+            )
         if episodes_to_create:
-            # The bulk write fires no signals, and the show's own save signal
+            bulk_create_with_history(episodes_to_create, Episode)
+
+        changed_episodes = [*episodes_to_update, *episodes_to_create]
+        if changed_episodes:
+            # The bulk writes fire no signals, and the show's own save signal
             # ran before these episodes existed.
             from app import signals, statistics_sync
 
             statistics_sync.mark_rows(
-                self.user_id, episodes_to_create, reason="tv_completed_fan_out"
+                self.user_id,
+                changed_episodes,
+                reason="tv_completed_fan_out",
             )
             signals.invalidate_bulk_episode_history(
-                self.user_id, episodes_to_create, reason="tv_completed_fan_out"
+                self.user_id,
+                changed_episodes,
+                reason="tv_completed_fan_out",
             )
         return None
 
@@ -1452,25 +1527,34 @@ class Season(Media):
                         self.item.source,
                         [self.item.season_number],
                     )
-                    episodes_to_create = self.get_remaining_eps(
+                    episodes_to_create, episodes_to_update = self.complete_episodes(
                         season_metadata,
                         end_date=getattr(self, "_pending_end_date", _UNSET_END_DATE),
                     )
+                    if episodes_to_update:
+                        bulk_update_with_history(
+                            episodes_to_update,
+                            Episode,
+                            ["status", "dropped", "end_date", "rating_only"],
+                            manager=Episode.ratings,
+                        )
                     if episodes_to_create:
                         bulk_create_with_history(
                             episodes_to_create,
                             Episode,
                         )
+                    changed_episodes = [*episodes_to_update, *episodes_to_create]
+                    if changed_episodes:
                         from app import signals, statistics_sync
 
                         statistics_sync.mark_rows(
                             self.user_id,
-                            episodes_to_create,
+                            changed_episodes,
                             reason="season_completed_fan_out",
                         )
                         signals.invalidate_bulk_episode_history(
                             self.user_id,
-                            episodes_to_create,
+                            changed_episodes,
                             reason="season_completed_fan_out",
                         )
 
@@ -2317,6 +2401,124 @@ class Season(Media):
             logger.info("%s did not exist, it was created successfully.", tv)
 
         return tv
+
+    def _completion_end_date(self, episode_metadata, now, end_date):
+        if end_date is _UNSET_END_DATE:
+            return self.user.resolve_watch_date(
+                now,
+                (episode_metadata or {}).get("air_date"),
+            )
+        return end_date
+
+    def complete_episodes(self, season_metadata, end_date=_UNSET_END_DATE):
+        """Return (to_create, to_update) covering every episode of the season."""
+        if self.rewatch_started_at is not None:
+            # Mid-rewatch completion keeps the pass rule: only episodes after
+            # the furthest replay are filled in; earlier plays stay as history.
+            return self.get_remaining_eps(season_metadata, end_date=end_date), []
+        now = timezone.now().replace(second=0, microsecond=0)
+        episodes_meta = []
+        raw_episodes = (
+            season_metadata.get("episodes")
+            if isinstance(season_metadata, dict)
+            else None
+        )
+        for episode in raw_episodes or []:
+            if not isinstance(episode, dict):
+                continue
+            try:
+                number = int(episode["episode_number"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            episodes_meta.append((number, episode))
+        meta_by_number = dict(episodes_meta)
+
+        existing_rows = []
+        if self.pk:
+            existing_rows = list(
+                Episode.ratings.filter(
+                    related_season=self,
+                    order_archived=False,
+                ).select_related("item"),
+            )
+        rows_by_number = {}
+        for row in existing_rows:
+            item = getattr(row, "item", None)
+            number = getattr(item, "episode_number", None)
+            key = int(number) if number is not None else None
+            rows_by_number.setdefault(key, []).append(row)
+
+        episodes_to_update = []
+        for number, rows in rows_by_number.items():
+            if any(
+                not row.rating_only
+                and row.status == Status.COMPLETED.value
+                and not row.dropped
+                for row in rows
+            ):
+                continue
+            for row in rows:
+                if (
+                    row.rating_only
+                    or row.status != Status.COMPLETED.value
+                    or row.dropped
+                ):
+                    row.rating_only = False
+                    row.status = Status.COMPLETED.value
+                    row.dropped = False
+                    if row.end_date is None:
+                        row.end_date = self._completion_end_date(
+                            meta_by_number.get(number, {}),
+                            now,
+                            end_date,
+                        )
+                    episodes_to_update.append(row)
+
+        existing_numbers = {
+            number for number in rows_by_number if number is not None
+        }
+        existing_items = {}
+        if not self.item.episode_order_id:
+            season_bucket = self.item.library_media_type
+            episode_bucket = (
+                season_bucket
+                if season_bucket and season_bucket != MediaTypes.SEASON.value
+                else MediaTypes.EPISODE.value
+            )
+            for item in Item.objects.filter(
+                media_id=self.item.media_id,
+                source=self.item.source,
+                media_type=MediaTypes.EPISODE.value,
+                library_media_type=episode_bucket,
+                season_number=self.item.season_number,
+            ).defer("watch_providers"):
+                number = item.episode_number
+                if number is not None:
+                    existing_items[number] = (
+                        None if number in existing_items else item
+                    )
+
+        episodes_to_create = []
+        for number, episode_metadata in reversed(episodes_meta):
+            if number in existing_numbers:
+                continue
+            item = self.get_episode_item(
+                number,
+                season_metadata,
+                existing_item=existing_items.get(number),
+            )
+            episodes_to_create.append(
+                Episode(
+                    related_season=self,
+                    item=item,
+                    end_date=self._completion_end_date(
+                        episode_metadata,
+                        now,
+                        end_date,
+                    ),
+                ),
+            )
+        return episodes_to_create, episodes_to_update
 
     def get_remaining_eps(self, season_metadata, end_date=_UNSET_END_DATE):
         """Return episodes needed to complete a season."""

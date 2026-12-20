@@ -15,6 +15,7 @@ and update both. The scenario table below was agreed with Daniel on 2026-10-28.
 | R5 | **Otherwise a played show is In Progress, and the label says Caught Up.** In Progress on a show means "I am following this". It stays on the Home shelf. When every aired episode is watched and more is still to come, the details page progress card reads Caught Up. This is display only; the stored status does not change. Library cards get no extra chip. | `ProgressBreakdown.caught_up`, `detail_progress_card_slot.html` |
 | R6 | **Announcements and plays reopen.** A new season announced for a Completed show reopens it to In Progress with a Planning season. A real play reopens Planning, Paused or Dropped entries. | `events/calendar/tv.py`, `integrations/webhooks/base.py` |
 | R7 | **Specials never decide the show.** Season 0 is ignored when deciding if a show is Completed or In Progress: watched main seasons finish an ended show, and watching a special never reopens it. | `Season._sync_status_after_episode_change`, `TV.has_unfinished_aired_seasons` |
+| R8 | **Completing a show marks its regular episodes watched.** All episodes of non-Specials/OVA seasons become completed watches: missing episodes (including gaps below the furthest watched) are created, open/dropped/rating-only rows become completed plays, existing completed dates stay, and Specials/OVA seasons stay untouched. Mid-rewatch completion keeps the pass rule. | `TV._completed`, `Season.complete_episodes` |
 
 **What counts as watching an episode.** A play is a watch only when it is finished:
 status Completed and not dropped. An open play (a check-in, a paused scrobble) is
@@ -58,6 +59,7 @@ library's Caught Up filter (`helpers.is_caught_up_media`) is unchanged.
 | H8 | Provider unreachable or reports an unknown production status | Unchanged | #375 |
 | H9 | Manual show, all added seasons watched | Completed | #1039 |
 | H10 | Home "In progress" shelf for a caught-up show | Stays on the shelf | #1036 |
+| H11 | Show marked Completed with skipped episodes, dropped/in-progress episode rows or a missing gap in a regular season | Every episode of the regular seasons is Completed; Specials/OVA seasons are untouched | `test_tv_completion_episodes` |
 
 ## Decisions and why
 
@@ -76,6 +78,7 @@ library's Caught Up filter (`helpers.is_caught_up_media`) is unchanged.
   without another play. Paused and Dropped stay, and a count that rises still waits
   for a play.
 - **The label is display only, and only on the details page.** No migration, no new status value, no API change, no new chip on library cards.
+- **Show completion fills every regular episode.** Marking a show Completed is the explicit "watch all" action: it backfills missing episodes anywhere in regular seasons and promotes existing open/dropped/rating-only rows, while Specials and OVA seasons stay independent. Mid-rewatch completion still only fills plays after the furthest replay, preserving rewatch history.
 
 ## When two copies of a title are merged
 
