@@ -488,6 +488,41 @@ class SocialProfileTests(TestCase):
         self.assertContains(see_all, "Mixed Manga")
         self.assertContains(see_all, "Manga review")
 
+    def test_activity_feed_uses_latest_rating_or_review_activity(self):
+        now = timezone.now()
+        rated_late = self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Old Watch Rated Today",
+            status=Status.COMPLETED.value,
+            score=8,
+            end_date=now - timedelta(days=10),
+        )
+        Movie.objects.filter(pk=rated_late.pk).update(
+            scored_at=now + timedelta(minutes=5),
+            updated_at=now + timedelta(minutes=5),
+        )
+        reviewed_late = self._create_tracker(
+            Movie,
+            MediaTypes.MOVIE.value,
+            "Old Watch Reviewed Today",
+            status=Status.COMPLETED.value,
+            end_date=now - timedelta(days=20),
+            notes="Reviewed just now",
+        )
+        Movie.objects.filter(pk=reviewed_late.pk).update(
+            updated_at=now + timedelta(minutes=6),
+        )
+
+        entries = social.build_library_entries(self.owner, for_owner=True)
+        activity = social.activity_entries(entries)
+
+        self.assertEqual(
+            [entry["title"] for entry in activity[:2]],
+            ["Old Watch Reviewed Today", "Old Watch Rated Today"],
+        )
+        self.assertIsNotNone(activity[1]["scored_at"])
+
     def test_library_sections_are_collapsed_and_grouped_by_status(self):
         self._create_tracker(
             Movie,

@@ -263,6 +263,7 @@ def _entry_payload(user, media_type, row, privacy, *, for_owner=False):
         "hide_in_library": hidden_in_library,
         "hide_watched": hidden_watched,
         "updated_at": updated_at,
+        "scored_at": getattr(row, "scored_at", None),
         "completed_at": completed_at,
         "progressed_at": progressed_at,
     }
@@ -386,6 +387,20 @@ def _entry_sort_time(entry):
     return 0.0
 
 
+def _activity_sort_time(entry):
+    """Return the latest completion, rating or review-update timestamp."""
+    timestamps = []
+    for key in ("completed_at", "scored_at", "updated_at"):
+        value = entry.get(key)
+        if value is None:
+            continue
+        try:
+            timestamps.append(value.timestamp())
+        except (AttributeError, OSError, ValueError):
+            continue
+    return max(timestamps, default=0.0)
+
+
 def currently_entries(entries_by_type):
     """Return the visible entries currently in progress, newest activity first."""
     from app.models import Status
@@ -403,7 +418,7 @@ def currently_entries(entries_by_type):
 
 
 def activity_entries(entries_by_type, *, limit=None):
-    """Return completed entries with a visible rating or review, newest first."""
+    """Return completed entries with a visible rating or review, newest activity first."""
     rows = [
         entry
         for entries in entries_by_type.values()
@@ -413,7 +428,7 @@ def activity_entries(entries_by_type, *, limit=None):
         and not entry.get("hide_in_library")
         and (entry.get("score_display") or entry.get("has_review"))
     ]
-    rows.sort(key=_entry_sort_time, reverse=True)
+    rows.sort(key=_activity_sort_time, reverse=True)
     if limit is not None:
         return rows[:limit]
     return rows
